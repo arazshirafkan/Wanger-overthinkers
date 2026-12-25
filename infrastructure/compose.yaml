@@ -1,0 +1,19 @@
+# Local development only. The password is not a secret; the port is bound to this machine.
+name: wanger-overthinkers
+services:
+  database:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: wanger
+      POSTGRES_PASSWORD: local-only
+      POSTGRES_DB: wanger
+    ports: ["127.0.0.1:5432:5432"]
+    volumes:
+      - database:/var/lib/postgresql/data
+      - ./create-test-database.sql:/docker-entrypoint-initdb.d/create-test-database.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U wanger -d wanger"]
+      interval: 2s
+      retries: 30
+volumes:
+  database:

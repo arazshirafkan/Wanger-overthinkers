@@ -4,7 +4,7 @@
 
 Designed first for people who overthink: helping users distinguish facts from assumptions, understand recurring thought patterns, manage uncertainty, make decisions, and turn reflection into useful action. Long-term direction: a broader personal assistant.
 
-> **Status:** Planning and architecture. No production application is implemented yet.
+> **Status:** Engineering foundation (M1). The backend and web skeletons run; there are no accounts or conversations yet, and it is not ready for real users.
 
 ## Principles
 - User autonomy over AI dependence.
@@ -19,7 +19,25 @@ Designed first for people who overthink: helping users distinguish facts from as
 ## Initial MVP
 A shared backend, web application, and Telegram client. Establish authentication, conversations, provider abstraction, cost controls, and consent-aware memory foundations. Mobile, desktop, public API, advanced integrations, and local models are later milestones.
 
+## Run it locally
+Requires [uv](https://docs.astral.sh/uv/), Node.js 22.12+, and Docker (or your own PostgreSQL).
+
+```sh
+cp .env.example .env
+make setup      # install locked dependencies
+make database   # start PostgreSQL
+make migrate    # create the schema
+make api        # http://127.0.0.1:8000
+make web        # http://localhost:5173 (in a second terminal)
+```
+
+`make check` runs everything CI runs; `make format` fixes formatting. The integration tests **erase** the database in `TEST_DATABASE_URL`, whose name must end in `_test`.
+
 ## Repository map
+- `backend`: API, domain core, persistence and migrations
+- `apps/web`: web client (Persian and English)
+- `tests`: backend unit and integration tests
+- `infrastructure`: local database
 - `docs/product`: product requirements
 - `docs/architecture`: system design
 - `docs/decisions`: Architecture Decision Records
@@ -34,9 +52,10 @@ Never commit secrets, real user conversations, production personal data, or unre
 ## Current status
 - [x] Private repository created
 - [x] Product and architecture baseline documented
-- [ ] Select technology stack through ADRs
-- [ ] Complete threat model and privacy review
-- [ ] Define MVP acceptance criteria
-- [ ] Begin implementation
+- [x] Technology stack proposed in ADRs 0004–0006
+- [x] MVP acceptance criteria, data model, and data-flow map drafted
+- [x] Backend and web skeletons, migrations, tests, CI
+- [ ] Owner review of the proposals, threat model, privacy, and budget
+- [ ] Accounts and conversation (M2)
 
 Wanger ecosystem. Proprietary project; no open-source license is granted.

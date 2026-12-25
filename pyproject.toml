@@ -1,0 +1,63 @@
+[project]
+name = "wanger-overthinkers"
+version = "0.1.0"
+description = "Privacy-first, multilingual personal AI companion (backend)"
+requires-python = ">=3.13"
+license = "LicenseRef-Proprietary"
+dependencies = [
+    "alembic>=1.20.1",
+    "fastapi>=0.168.4",
+    "psycopg[binary]>=3.3.11",
+    "pydantic-settings>=2.16.4",
+    "sqlalchemy[asyncio]>=2.1.10",
+    "uvicorn>=0.58.0",
+]
+
+[tool.uv]
+package = false
+
+[dependency-groups]
+dev = [
+    "httpx2>=2.18.2",
+    "import-linter>=2.18",
+    "mypy>=2.5.0",
+    "pytest>=9.2.0",
+    "ruff>=0.17.8",
+]
+
+[tool.ruff]
+line-length = 100
+
+[tool.ruff.lint]
+# S = security checks, T20 = no stray print(), LOG/G = safe logging calls.
+select = ["E", "F", "W", "I", "B", "UP", "S", "ASYNC", "T20", "LOG", "G", "RUF"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101"]
+
+[tool.mypy]
+strict = true
+files = ["backend", "tests"]
+plugins = ["pydantic.mypy"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+addopts = "--strict-markers --import-mode=importlib"
+filterwarnings = ["error"]
+
+# ADR 0001: module boundaries are enforced by tooling, not only by review.
+[tool.importlinter]
+root_package = "backend"
+include_external_packages = true
+
+[[tool.importlinter.contracts]]
+name = "Dependencies point inwards: api -> infrastructure -> modules -> core"
+type = "layers"
+layers = ["backend.api", "backend.infrastructure", "(backend.modules)", "backend.core"]
+
+[[tool.importlinter.contracts]]
+name = "Core does not know about the web framework or the database"
+type = "forbidden"
+source_modules = ["backend.core"]
+forbidden_modules = ["fastapi", "starlette", "sqlalchemy", "alembic", "psycopg"]

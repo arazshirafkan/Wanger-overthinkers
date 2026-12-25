@@ -1,6 +1,6 @@
 # Security Policy
 
-This project is in planning and early development. Do not publish exploitable vulnerability details in public issues. Use GitHub private vulnerability reporting if enabled, or another verified private channel agreed with Wanger.
+This project is in early development and has no public deployment. Do not publish exploitable vulnerability details in public issues. Use GitHub private vulnerability reporting if enabled, or another verified private channel agreed with Wanger.
 
 Reports should include affected component/commit, impact, reproduction steps, and mitigation ideas. Do not access or modify other users' data during testing.
 

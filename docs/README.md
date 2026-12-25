@@ -1,9 +1,16 @@
 # Documentation index
 
 - [Product requirements](product/PRD.md)
+- [MVP acceptance criteria](product/mvp-acceptance-criteria.md)
 - [System architecture](architecture/system-overview.md)
 - [Repository folder map](architecture/folder-map.md)
+- [Data model outline](architecture/data-model.md)
 - [Architecture Decision Records](decisions/README.md)
 - [Threat model](security/threat-model.md)
 - [Privacy and data governance](privacy/data-governance.md)
+- [Data-flow map](privacy/data-flow-map.md)
+- [Safety workflow](safety/safety-workflow.md)
+- [Checklist for the independent reviews](safety/review-checklist.md)
+- [Operations](operations/operations.md)
+- [Privacy notice](legal/privacy-notice.md) and [terms](legal/terms.md) (drafts)
 - [Delivery roadmap](roadmap/roadmap.md)

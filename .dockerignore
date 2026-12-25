@@ -1,0 +1,10 @@
+*
+!alembic.ini
+!apps
+!backend
+!pyproject.toml
+!uv.lock
+**/node_modules
+**/dist
+**/__pycache__
+**/.env*

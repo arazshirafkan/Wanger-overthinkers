@@ -1,6 +1,6 @@
 # Data-Flow Map
 
-**Status:** Draft for review. Describes the MVP target; only the health check and account tables exist today.
+**Status:** Matches the implementation. Retention needs legal review.
 
 ```mermaid
 flowchart LR
@@ -19,20 +19,22 @@ flowchart LR
     ai[Model API]
   end
   user --> web -->|HTTPS, same origin| api
-  user --> tg -->|webhook| api
+  user --> tg -->|long polling| api
   api --> db --> backup
   api --> logs
-  api -->|minimum context| ai
+  api -->|minimum context, unless self-hosted| ai
 ```
 
 ## Where private content leaves Wanger's control
 | Recipient | What it receives | Required control |
 | --- | --- | --- |
 | Telegram | Everything written to or by the bot. Bot chats are **not** end-to-end encrypted. | Tell the user before linking. Deleting data here does not delete it from Telegram. |
-| AI provider | Current message, selected history, relevant memory. | No account IDs, names, or contact data added by us. Before choosing a provider, confirm its terms on training, retention, and region. |
+| AI provider (none with the demo or a self-hosted model) | Current message, selected history, relevant memory. | No account IDs, names, or contact data added by us. Before choosing a provider, confirm its terms on training, retention, and region. |
 
 ## Categories
 Retention periods are proposals and need owner and legal review.
+
+**Not automated yet:** log expiry and backup expiry depend on the host. Usage rows are not removed after 13 months.
 
 | Category | Purpose | Access | Proposed retention | Deletion |
 | --- | --- | --- | --- | --- |

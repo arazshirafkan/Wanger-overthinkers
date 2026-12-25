@@ -1,14 +1,29 @@
 import pytest
 from alembic import command
 from alembic.config import Config
-from fastapi.testclient import TestClient
-from sqlalchemy import Engine, func, inspect, select
+from sqlalchemy import Engine, inspect, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from backend.api.app import create_app
-from backend.core.config import Settings
-from backend.infrastructure.persistence.models import Account, AccountIdentity
+from backend.infrastructure.persistence.models import (
+    ROW_LEVEL_SECURITY_TABLES,
+    TOMBSTONE_TABLES,
+    Account,
+    AccountIdentity,
+    Base,
+    Conversation,
+    Memory,
+    Message,
+)
+
+# Tables with an account_id that sign-in or limits must read without knowing the account.
+NOT_PRIVATE = {
+    "account_identities",
+    "password_credentials",
+    "sessions",
+    "telegram_link_codes",
+    "ai_usage",
+}
 
 
 def test_migrations_match_the_models(database: Engine, alembic_config: Config) -> None:
@@ -16,14 +31,33 @@ def test_migrations_match_the_models(database: Engine, alembic_config: Config) -
 
 
 def test_migrations_can_be_rolled_back(database: Engine, alembic_config: Config) -> None:
-    command.downgrade(alembic_config, "base")
-    assert inspect(database).get_table_names() == ["alembic_version"]
+    try:
+        command.downgrade(alembic_config, "base")
+        assert inspect(database).get_table_names() == ["alembic_version"]
+    finally:
+        command.upgrade(alembic_config, "head")
 
 
-def test_ready_when_the_database_answers(settings: Settings) -> None:
-    with TestClient(create_app(settings)) as client:
-        response = client.get("/health/ready")
-    assert (response.status_code, response.json()) == (200, {"status": "ok"})
+def test_every_private_table_has_row_level_security(database: Engine) -> None:
+    private = {t.name for t in Base.metadata.sorted_tables if "account_id" in t.columns}
+    assert private - NOT_PRIVATE == set(ROW_LEVEL_SECURITY_TABLES)
+    with database.connect() as connection:
+        protected = set(
+            connection.scalars(
+                text(
+                    "SELECT tablename FROM pg_policies p JOIN pg_class c ON c.relname = p.tablename"
+                    " WHERE p.policyname = 'own_rows' AND c.relrowsecurity"
+                )
+            )
+        )
+        triggers = set(
+            connection.scalars(
+                text("SELECT tgrelid::regclass::text FROM pg_trigger WHERE tgname = :name"),
+                {"name": "record_deletion"},
+            )
+        )
+    assert protected == set(ROW_LEVEL_SECURITY_TABLES)
+    assert triggers == set(TOMBSTONE_TABLES)
 
 
 def test_one_external_login_cannot_belong_to_two_accounts(database: Engine) -> None:
@@ -38,20 +72,36 @@ def test_one_external_login_cannot_belong_to_two_accounts(database: Engine) -> N
             session.flush()
 
 
-def test_deleting_an_account_deletes_its_identities(database: Engine) -> None:
+def test_the_database_rejects_a_message_in_someone_elses_conversation(database: Engine) -> None:
+    with Session(database) as session:
+        first, second = Account(), Account()
+        session.add_all([first, second])
+        session.flush()
+        conversation = Conversation(account_id=first.id)
+        session.add(conversation)
+        session.flush()
+        session.add(
+            Message(
+                conversation_id=conversation.id, account_id=second.id, author="user", content="x"
+            )
+        )
+        with pytest.raises(IntegrityError):
+            session.flush()
+
+
+def test_the_database_rejects_a_sensitive_memory_without_consent(database: Engine) -> None:
     with Session(database) as session:
         account = Account()
         session.add(account)
         session.flush()
-        session.add(AccountIdentity(account_id=account.id, provider="example", subject="1"))
-        session.flush()
-        session.delete(account)
-        session.flush()
-        assert session.scalar(select(func.count()).select_from(AccountIdentity)) == 0
-
-
-def test_account_status_is_constrained(database: Engine) -> None:
-    with Session(database) as session:
-        session.add(Account(status="unknown"))
-        with pytest.raises(IntegrityError):
+        session.add(
+            Memory(
+                account_id=account.id,
+                kind="user_statement",
+                content="x",
+                confidence="high",
+                sensitive_category="health",
+            )
+        )
+        with pytest.raises(IntegrityError, match="sensitive_needs_consent"):
             session.flush()

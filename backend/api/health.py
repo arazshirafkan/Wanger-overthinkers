@@ -1,9 +1,9 @@
 from typing import Literal
 
-from fastapi import APIRouter, Request, Response
+from fastapi import APIRouter, Response
 from pydantic import BaseModel
 
-from backend.infrastructure.persistence.database import is_reachable
+from backend.api.dependencies import ServicesDep
 
 router = APIRouter(prefix="/health", tags=["health"])
 
@@ -19,9 +19,9 @@ async def live() -> Health:
 
 
 @router.get("/ready", responses={503: {"model": Health}})
-async def ready(request: Request, response: Response) -> Health:
+async def ready(response: Response, services: ServicesDep) -> Health:
     """The service can do useful work, i.e. the database answers."""
-    if await is_reachable(request.app.state.engine):
+    if await services.database.is_reachable():
         return Health(status="ok")
     response.status_code = 503
     return Health(status="unavailable")

@@ -1,6 +1,6 @@
 # ADR 0005: PostgreSQL as the only data store
 
-- Status: Proposed (implemented in M1; awaiting owner review)
+- Status: Accepted (by the owner, 2026-12-25)
 - Date: 2026-12-25
 
 ## Context

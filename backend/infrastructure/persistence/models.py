@@ -1,9 +1,25 @@
 """Database schema. See docs/architecture/data-model.md for the full outline."""
 
 import uuid
-from datetime import datetime
+from datetime import date, datetime
 
-from sqlalchemy import CheckConstraint, DateTime, ForeignKey, MetaData, UniqueConstraint, func, text
+from sqlalchemy import (
+    ARRAY,
+    BigInteger,
+    CheckConstraint,
+    Date,
+    DateTime,
+    ForeignKey,
+    ForeignKeyConstraint,
+    Identity,
+    Index,
+    MetaData,
+    String,
+    UniqueConstraint,
+    false,
+    func,
+    text,
+)
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 
@@ -19,15 +35,41 @@ class Base(DeclarativeBase):
     )
 
 
+def _id() -> Mapped[uuid.UUID]:
+    return mapped_column(primary_key=True, server_default=text("gen_random_uuid()"))
+
+
+def _account() -> Mapped[uuid.UUID]:
+    return mapped_column(ForeignKey("accounts.id", ondelete="CASCADE"), index=True)
+
+
+def _account_key() -> Mapped[uuid.UUID]:
+    return mapped_column(ForeignKey("accounts.id", ondelete="CASCADE"), primary_key=True)
+
+
+def _now() -> Mapped[datetime]:
+    return mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+def _time() -> Mapped[datetime]:
+    return mapped_column(DateTime(timezone=True))
+
+
+def _optional_time() -> Mapped[datetime | None]:
+    return mapped_column(DateTime(timezone=True))
+
+
+# --- Identity. No private content and no row-level security: sign-in reads these tables
+# --- before it knows the account.
+
+
 class Account(Base):
     """A person's product account. Holds no login identifiers and no private content."""
 
     __tablename__ = "accounts"
     __table_args__ = (CheckConstraint("status IN ('active', 'deactivated')", name="status_valid"),)
 
-    id: Mapped[uuid.UUID] = mapped_column(
-        primary_key=True, server_default=text("gen_random_uuid()")
-    )
+    id: Mapped[uuid.UUID] = _id()
     status: Mapped[str] = mapped_column(server_default="active")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
@@ -38,12 +80,215 @@ class AccountIdentity(Base):
     __tablename__ = "account_identities"
     __table_args__ = (UniqueConstraint("provider", "subject"),)
 
-    id: Mapped[uuid.UUID] = mapped_column(
-        primary_key=True, server_default=text("gen_random_uuid()")
-    )
-    account_id: Mapped[uuid.UUID] = mapped_column(
-        ForeignKey("accounts.id", ondelete="CASCADE"), index=True
-    )
+    id: Mapped[uuid.UUID] = _id()
+    account_id: Mapped[uuid.UUID] = _account()
     provider: Mapped[str]
     subject: Mapped[str]
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class PasswordCredential(Base):
+    __tablename__ = "password_credentials"
+
+    account_id: Mapped[uuid.UUID] = _account_key()
+    password_hash: Mapped[str]
+    recovery_hash: Mapped[str]
+
+
+class LoginSession(Base):
+    __tablename__ = "sessions"
+
+    token_hash: Mapped[str] = mapped_column(primary_key=True)
+    account_id: Mapped[uuid.UUID] = _account()
+    created_at: Mapped[datetime] = _now()
+    expires_at: Mapped[datetime] = _time()
+
+
+class TelegramLinkCode(Base):
+    __tablename__ = "telegram_link_codes"
+
+    code_hash: Mapped[str] = mapped_column(primary_key=True)
+    account_id: Mapped[uuid.UUID] = _account()
+    expires_at: Mapped[datetime] = _time()
+
+
+# --- Private content. Row-level security limits every query to the current account.
+
+
+class Profile(Base):
+    __tablename__ = "profiles"
+
+    account_id: Mapped[uuid.UUID] = _account_key()
+    locale: Mapped[str] = mapped_column(server_default="en")
+    country: Mapped[str | None]
+    # Suggestions never use messages older than this, so deleted memories are not rebuilt.
+    memory_cutoff_at: Mapped[datetime | None] = _optional_time()
+
+
+class Conversation(Base):
+    __tablename__ = "conversations"
+    __table_args__ = (UniqueConstraint("id", "account_id"),)
+
+    id: Mapped[uuid.UUID] = _id()
+    account_id: Mapped[uuid.UUID] = _account()
+    title: Mapped[str] = mapped_column(server_default="")
+    role: Mapped[str] = mapped_column(server_default="listener")
+    techniques: Mapped[list[str]] = mapped_column(ARRAY(String), server_default="{}")
+    created_at: Mapped[datetime] = _now()
+    updated_at: Mapped[datetime] = _now()
+
+
+class Message(Base):
+    __tablename__ = "messages"
+    __table_args__ = (
+        # Composite keys make the database reject links across accounts.
+        ForeignKeyConstraint(
+            ["conversation_id", "account_id"],
+            ["conversations.id", "conversations.account_id"],
+            ondelete="CASCADE",
+        ),
+        UniqueConstraint("id", "account_id"),
+        CheckConstraint("author IN ('user', 'assistant')", name="author_valid"),
+        CheckConstraint("rating IN (-1, 1)", name="rating_valid"),
+        Index("ix_messages_conversation_id_position", "conversation_id", "position"),
+    )
+
+    id: Mapped[uuid.UUID] = _id()
+    position: Mapped[int] = mapped_column(BigInteger, Identity(always=True))
+    conversation_id: Mapped[uuid.UUID]
+    account_id: Mapped[uuid.UUID] = _account()
+    author: Mapped[str]
+    content: Mapped[str]
+    rating: Mapped[int | None]
+    created_at: Mapped[datetime] = _now()
+
+
+class Consent(Base):
+    """Append-only history of grants and withdrawals; the latest row per category counts."""
+
+    __tablename__ = "consents"
+    __table_args__ = (UniqueConstraint("id", "account_id", "category"),)
+
+    id: Mapped[uuid.UUID] = _id()
+    position: Mapped[int] = mapped_column(BigInteger, Identity(always=True))
+    account_id: Mapped[uuid.UUID] = _account()
+    category: Mapped[str]
+    granted: Mapped[bool]
+    wording_version: Mapped[str]
+    created_at: Mapped[datetime] = _now()
+
+
+class Memory(Base):
+    __tablename__ = "memories"
+    __table_args__ = (
+        CheckConstraint(
+            "(sensitive_category IS NULL) = (consent_id IS NULL)", name="sensitive_needs_consent"
+        ),
+        CheckConstraint(
+            "kind IN ('user_statement', 'observation', 'hypothesis')", name="kind_valid"
+        ),
+        CheckConstraint("confidence IN ('low', 'medium', 'high')", name="confidence_valid"),
+        ForeignKeyConstraint(
+            ["consent_id", "account_id", "sensitive_category"],
+            ["consents.id", "consents.account_id", "consents.category"],
+        ),
+        ForeignKeyConstraint(
+            ["source_message_id", "account_id"],
+            ["messages.id", "messages.account_id"],
+            ondelete="CASCADE",
+        ),
+        ForeignKeyConstraint(
+            ["source_conversation_id", "account_id"],
+            ["conversations.id", "conversations.account_id"],
+            ondelete="CASCADE",
+        ),
+        ForeignKeyConstraint(
+            ["scope_conversation_id", "account_id"],
+            ["conversations.id", "conversations.account_id"],
+            ondelete="CASCADE",
+        ),
+    )
+
+    id: Mapped[uuid.UUID] = _id()
+    account_id: Mapped[uuid.UUID] = _account()
+    kind: Mapped[str]
+    content: Mapped[str]
+    confidence: Mapped[str]
+    # NULL means not sensitive.
+    sensitive_category: Mapped[str | None]
+    consent_id: Mapped[uuid.UUID | None]
+    # Provenance. Deleting the source deletes the memory.
+    source_message_id: Mapped[uuid.UUID | None] = mapped_column(index=True)
+    source_conversation_id: Mapped[uuid.UUID | None] = mapped_column(index=True)
+    # NULL means usable in every conversation.
+    scope_conversation_id: Mapped[uuid.UUID | None] = mapped_column(index=True)
+    paused: Mapped[bool] = mapped_column(server_default=false())
+    expires_at: Mapped[datetime | None] = _optional_time()
+    corrected_at: Mapped[datetime | None] = _optional_time()
+    created_at: Mapped[datetime] = _now()
+
+
+class Companion(Base):
+    __tablename__ = "companion_settings"
+
+    account_id: Mapped[uuid.UUID] = _account_key()
+    enabled: Mapped[bool]
+    telegram: Mapped[bool]
+    every_days: Mapped[int]
+    from_hour: Mapped[int]
+    to_hour: Mapped[int]
+    timezone: Mapped[str]
+    last_checkin_at: Mapped[datetime | None] = _optional_time()
+
+
+# --- Operations. Metadata only.
+
+
+class AiUsage(Base):
+    __tablename__ = "ai_usage"
+
+    id: Mapped[uuid.UUID] = _id()
+    # Costs stay on the books after an account is deleted, without the link to a person.
+    account_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("accounts.id", ondelete="SET NULL"), index=True
+    )
+    provider: Mapped[str]
+    model: Mapped[str]
+    input_tokens: Mapped[int]
+    output_tokens: Mapped[int]
+    cost_micro_usd: Mapped[int] = mapped_column(BigInteger)
+    settled: Mapped[bool] = mapped_column(server_default=false())
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), index=True
+    )
+
+
+class RiskCount(Base):
+    """How often screening triggered per day. Deliberately not linked to accounts."""
+
+    __tablename__ = "risk_counts"
+
+    day: Mapped[date] = mapped_column(Date, primary_key=True)
+    tier: Mapped[str] = mapped_column(primary_key=True)
+    count: Mapped[int]
+
+
+class DeletionTombstone(Base):
+    """Written by a trigger, so a restored backup can delete the same rows again."""
+
+    __tablename__ = "deletion_tombstones"
+
+    table_name: Mapped[str] = mapped_column(primary_key=True)
+    row_id: Mapped[uuid.UUID] = mapped_column(primary_key=True)
+    deleted_at: Mapped[datetime] = _now()
+
+
+ROW_LEVEL_SECURITY_TABLES = (
+    "profiles",
+    "conversations",
+    "messages",
+    "consents",
+    "memories",
+    "companion_settings",
+)
+TOMBSTONE_TABLES = ("accounts", "conversations", "messages", "memories")

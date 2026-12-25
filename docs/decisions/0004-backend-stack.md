@@ -1,6 +1,6 @@
 # ADR 0004: Python and FastAPI for the backend
 
-- Status: Proposed (implemented in M1; awaiting owner review)
+- Status: Accepted (by the owner, 2026-12-25)
 - Date: 2026-12-25
 
 ## Context
@@ -17,7 +17,7 @@ Python 3.13, FastAPI, Pydantic, and `uv` with a committed lockfile. `mypy --stri
 Dependencies point inwards: `api` → `infrastructure` → `modules` → `core`. Modules define the interfaces they need; infrastructure implements them.
 
 ## Consequences
-Two languages in the repository. Types do not cross the HTTP boundary automatically; introduce a generated contract in `packages/contracts` with the first M2 endpoints.
+Two languages in the repository. Types do not cross the HTTP boundary automatically: `apps/web/src/api.ts` is maintained by hand and the browser tests catch mismatches. Generate a contract when a second typed client appears.
 
 ## Revisit when
 CPU-bound work dominates, or keeping two languages costs more than the AI ecosystem returns.

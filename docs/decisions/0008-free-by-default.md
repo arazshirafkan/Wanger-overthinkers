@@ -1,0 +1,21 @@
+# ADR 0008: Free by default, with a hard spending stop
+
+- Status: Accepted (2026-12-25)
+- Date: 2026-12-25
+
+## Context
+The owner requires that everything is free. Free tiers of hosted models often allow training on the input, which conflicts with this product's privacy promise.
+
+## Decision
+- The default provider is `demo`: scripted questions, offline, clearly labelled as not a language model.
+- The real option is one adapter for OpenAI-style endpoints. It works with self-hosted servers such as Ollama, llama.cpp and vLLM, and with hosted ones.
+- Every call reserves its worst-case cost first, under a lock. If that would exceed `AI_MONTHLY_BUDGET_USD` (default 0), no call is made. Unfinished calls keep the worst case on the books.
+- A hosted provider must have prices configured. An unknown price is an error, not zero.
+- Crisis replies and help lines never depend on the provider or the budget.
+- Do not use a free hosted tier with real conversations unless its terms rule out training on them.
+
+## Consequences
+Quality depends on the operator's hardware. The spending stop trusts the configured prices, so also set a limit at any paid provider.
+
+## Revisit when
+There is income, or a budget the owner approves.

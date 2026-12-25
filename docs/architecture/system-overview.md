@@ -1,6 +1,6 @@
 # System Architecture Overview
 
-**Status:** Target architecture. Stack proposed in ADRs 0004–0006; the M1 skeleton implements it.
+**Status:** Implemented for modules 1–8, 10 (Telegram only) and part of 11. Billing does not exist. Stack: ADRs 0004–0008.
 
 ## Style
 Start as a modular monolith with explicit internal contracts and one backend deployment. Extract services only for demonstrated scaling, security isolation, availability, or team-ownership needs.
@@ -25,4 +25,4 @@ Separate identity from product profile and conversation data. Enforce per-user a
 One backend, one relational database, optional cache/queue only when justified, object storage only when needed. Avoid Kubernetes, microservices, event streaming, and multiple databases prematurely.
 
 ## Open choices
-Auth protocol/provider, hosting region, queue/cache, deployment, observability, encryption/key management. Record each choice in an ADR after evaluating cost, operational burden, security, and migration.
+Central Wanger identity, hosting region, queue/cache, deployment, observability, encryption/key management. Record each choice in an ADR after evaluating cost, operational burden, security, and migration.

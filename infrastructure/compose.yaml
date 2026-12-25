@@ -1,5 +1,22 @@
-# Local development only. The password is not a secret; the port is bound to this machine.
+# For one machine. The password is not a secret: every port is bound to this machine only.
+#   (default)      PostgreSQL for development
+#   --profile app  the web application and API
+#   --profile telegram  the Telegram bot (needs TELEGRAM_BOT_TOKEN)
+#   --profile ai   a free, self-hosted language model server
 name: wanger-overthinkers
+
+x-app: &app
+  image: wanger-overthinkers
+  build:
+    context: ..
+    dockerfile: infrastructure/Dockerfile
+  env_file: [{ path: ../.env, required: false }]
+  environment:
+    DATABASE_URL: postgresql://wanger:local-only@database:5432/wanger
+  depends_on:
+    database: { condition: service_healthy }
+  restart: unless-stopped
+
 services:
   database:
     image: postgres:17
@@ -10,10 +27,28 @@ services:
     ports: ["127.0.0.1:5432:5432"]
     volumes:
       - database:/var/lib/postgresql/data
-      - ./create-test-database.sql:/docker-entrypoint-initdb.d/create-test-database.sql:ro
+      - ./create-test-databases.sql:/docker-entrypoint-initdb.d/create-test-databases.sql:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U wanger -d wanger"]
       interval: 2s
       retries: 30
+
+  app:
+    <<: *app
+    profiles: [app]
+    ports: ["127.0.0.1:8000:8000"]
+
+  telegram:
+    <<: *app
+    profiles: [telegram]
+    command: ["python", "-m", "apps.telegram"]
+
+  ollama:
+    image: ollama/ollama
+    profiles: [ai]
+    ports: ["127.0.0.1:11434:11434"]
+    volumes: [models:/root/.ollama]
+
 volumes:
   database:
+  models:

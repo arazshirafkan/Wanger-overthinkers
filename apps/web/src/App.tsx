@@ -1,10 +1,22 @@
-import { useEffect, useState } from 'react'
-import { fetchServiceStatus, type ServiceStatus } from './health.ts'
-import { isLocale, locales, pickLocale } from './i18n.ts'
+import { useCallback, useEffect, useState } from 'react'
+import { ApiError, api, session, type Account } from './api.ts'
+import { Auth } from './Auth.tsx'
+import { Chat } from './Chat.tsx'
+import { LocaleContext, locales, pickLocale } from './i18n.ts'
+import { MemoryPage } from './MemoryPage.tsx'
+import { Settings } from './Settings.tsx'
+import { errorText } from './helpers.ts'
+import { ErrorNote, HelpPanel, LocaleSelect } from './ui.tsx'
+
+type Page = 'chat' | 'memory' | 'settings'
 
 export function App() {
   const [locale, setLocale] = useState(() => pickLocale(navigator.languages))
-  const [status, setStatus] = useState<ServiceStatus | 'checking'>('checking')
+  // undefined: not known yet; null: signed out
+  const [account, setAccount] = useState<Account | null>()
+  const [failure, setFailure] = useState<unknown>()
+  const [page, setPage] = useState<Page>('chat')
+  const [isHelpOpen, setIsHelpOpen] = useState(false)
   const { dir, messages } = locales[locale]
 
   useEffect(() => {
@@ -12,67 +24,88 @@ export function App() {
     document.documentElement.dir = dir
   }, [locale, dir])
 
-  useEffect(() => {
-    if (status !== 'checking') return
-    let isCurrent = true
-    void fetchServiceStatus().then((result) => {
-      if (isCurrent) setStatus(result)
-    })
-    return () => {
-      isCurrent = false
+  const signedOut = useCallback(() => {
+    setAccount(null)
+    setPage('chat')
+  }, [])
+  const loadAccount = useCallback(async () => {
+    try {
+      const next = await api<Account>('GET', '/account')
+      setAccount(next)
+      setLocale(next.locale)
+      setFailure(undefined)
+    } catch (reason) {
+      if (reason instanceof ApiError && reason.status === 401) signedOut()
+      else setFailure(reason)
     }
-  }, [status])
+  }, [signedOut])
+  useEffect(() => {
+    session.onEnded = signedOut
+    // oxlint-disable-next-line react/set-state-in-effect -- state changes after the request
+    void loadAccount()
+  }, [loadAccount, signedOut])
 
   return (
-    <div className="page">
+    <LocaleContext value={locale}>
       <header>
         <span className="brand" dir="ltr">
           Wanger Overthinkers
         </span>
-        <label>
-          {messages.language}
-          <select
-            value={locale}
-            onChange={(event) => {
-              if (isLocale(event.target.value)) setLocale(event.target.value)
-            }}
-          >
-            {Object.entries(locales).map(([code, { name }]) => (
-              <option key={code} value={code} lang={code}>
-                {name}
-              </option>
+        {account && (
+          <nav className="row">
+            {(['chat', 'memory', 'settings'] as const).map((name) => (
+              <button
+                key={name}
+                type="button"
+                className="link"
+                aria-current={page === name ? 'page' : undefined}
+                onClick={() => setPage(name)}
+              >
+                {messages.nav[name]}
+              </button>
             ))}
-          </select>
-        </label>
+          </nav>
+        )}
+        {!account && <LocaleSelect onChange={setLocale} />}
+        <button
+          type="button"
+          className="help-button"
+          aria-expanded={isHelpOpen}
+          onClick={() => setIsHelpOpen(!isHelpOpen)}
+        >
+          {messages.nav.help}
+        </button>
       </header>
-
-      <main>
-        <h1>{messages.tagline}</h1>
-        <p className="intro">{messages.intro}</p>
-        <p className="notice">{messages.earlyStage}</p>
-
-        <h2>{messages.promisesTitle}</h2>
-        <ul>
-          {messages.promises.map((promise) => (
-            <li key={promise}>{promise}</li>
-          ))}
-        </ul>
-      </main>
-
-      <footer>
-        <div className="service">
-          <span>{messages.serviceStatus}:</span>
-          <strong role="status" className={status}>
-            {messages.status[status]}
-          </strong>
-          {status === 'unavailable' && (
-            <button type="button" onClick={() => setStatus('checking')}>
-              {messages.retry}
-            </button>
-          )}
+      {isHelpOpen && <HelpPanel country={account?.country ?? null} />}
+      {failure !== undefined && (
+        <div className="narrow">
+          <ErrorNote>{errorText(messages, failure)}</ErrorNote>
+          <button type="button" onClick={() => void loadAccount()}>
+            {messages.chat.retry}
+          </button>
         </div>
-        <p>{messages.notEmergency}</p>
-      </footer>
-    </div>
+      )}
+      {account === undefined && failure === undefined && (
+        <p className="narrow">{messages.loading}</p>
+      )}
+      {account === null && (
+        <main className="narrow">
+          <h1>{messages.tagline}</h1>
+          <p>{messages.intro}</p>
+          <Auth onSignedIn={() => void loadAccount()} />
+          <ul>
+            {messages.promises.map((promise) => (
+              <li key={promise}>{promise}</li>
+            ))}
+          </ul>
+          <p className="muted">{messages.notEmergency}</p>
+        </main>
+      )}
+      {account && page === 'chat' && <Chat account={account} />}
+      {account && page === 'memory' && <MemoryPage />}
+      {account && page === 'settings' && (
+        <Settings account={account} onChanged={loadAccount} onSignedOut={signedOut} />
+      )}
+    </LocaleContext>
   )
 }

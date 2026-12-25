@@ -1,6 +1,6 @@
 # ADR 0006: React and Vite for the web client
 
-- Status: Proposed (implemented in M1; awaiting owner review)
+- Status: Accepted (by the owner, 2026-12-25)
 - Date: 2026-12-25
 
 ## Context
@@ -15,7 +15,7 @@ The client is a private, signed-in chat and dashboard. Clients stay thin (ADR 00
 TypeScript, React, and Vite, built to static files. The browser calls the API on the same origin, so no CORS and first-party cookies only. UI text lives in typed dictionaries: a missing translation fails the build. CSS uses logical properties so both directions share one stylesheet.
 
 ## Consequences
-No server rendering; a public marketing site, if needed, is separate. Production needs a proxy that serves the files and forwards API paths on one origin.
+No server rendering; a public marketing site, if needed, is separate. The API serves the built files itself (`WEB_DIST`), so one container is one origin.
 
 ## Revisit when
 Public, indexable content becomes part of the product, or a third language makes inline dictionaries unwieldy.

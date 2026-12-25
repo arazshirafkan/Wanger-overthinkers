@@ -1,34 +1,30 @@
-# Data Model Outline
+# Data Model
 
-**Status:** Accounts exist in the schema. Everything else is a proposal to refine in its milestone.
+**Status:** Implemented. `backend/infrastructure/persistence/models.py` is authoritative.
 
-## Implemented (M1)
-| Table | Purpose |
-| --- | --- |
-| `accounts` | Product account: ID, status (`active`, `deactivated`), creation time. No login identifiers. |
-| `account_identities` | External login (`provider`, `subject`) linked to one account. Replacing the auth provider changes only this table. |
-
-## Planned
-| Table | Milestone | Notes |
+| Table | Holds | Row-level security |
 | --- | --- | --- |
-| `profiles` | M2 | Locale and preferences; optional fields only. |
-| `sessions` | M2 | Store token hashes, never tokens. |
-| `telegram_link_codes` | M2 | Hashed, single-use, short-lived. |
-| `conversations`, `messages` | M2 | Private content. |
-| `ai_usage` | M2 | Tokens and cost per request; no content. Enforces budgets. |
-| `consents` | M3 | Append-only grants and revocations, separate from the content they cover. |
-| `memories` | M3 | See below. |
-| `deletion_tombstones` | M3 | IDs and times only; reapplied after a backup restore. |
+| `accounts`, `account_identities` | Status; external logins (password, Telegram) | No: read before the account is known |
+| `password_credentials`, `sessions`, `telegram_link_codes` | Hashes only | No, same reason |
+| `profiles` | Language, optional country, memory cutoff | Yes |
+| `conversations`, `messages` | Private content, optional rating | Yes |
+| `consents` | Append-only grants and withdrawals per category | Yes |
+| `memories` | See below | Yes |
+| `companion_settings` | Check-in schedule | Yes |
+| `ai_usage` | Tokens and cost, no content | No |
+| `risk_counts` | Screening hits per day, **not** linked to accounts | No |
+| `deletion_tombstones` | Table, row ID, time | Not readable by the application |
 
 ## Memory record (ADR 0003)
-- `kind`: `user_statement`, `observation`, or `hypothesis`. A hypothesis never becomes a statement unless the user confirms it.
-- `source_message_ids`, `created_at`, `confidence`, `scope`.
-- `sensitivity`: `normal` or `sensitive`; unknown counts as `sensitive`.
-- `consent_id`: required by a database constraint when `sensitive`.
-- `state`: `proposed`, `active`, `corrected`, or `expired`. Deletion removes the row; it is not a state.
+- `kind`: `user_statement`, `observation` (reserved, not produced yet), or `hypothesis`. Only the user can turn a hypothesis into a statement.
+- `sensitive_category`: empty means not sensitive. The API has no default, so the user always decides.
+- `consent_id`: a constraint requires it for sensitive memories, and it must match account and category.
+- Status is computed: `active`, `paused`, `expired`, `consent_withdrawn`. Deleting removes the row.
 
 ## Rules
-1. Every private table has a non-null `account_id`, and every query filters on it. Row-level security is the second barrier.
-2. Deleting an account deletes its private rows in one transaction.
-3. Correcting or deleting a message also re-evaluates memories derived from it.
-4. A tombstone stops a restored backup from reviving a row. It cannot tell whether the model later re-infers the same content, because keeping that content or its hash would break ADR 0003. **Open question for M3:** how to prevent silent reconstruction; one option is to never re-extract from messages older than the deletion.
+1. The application runs as the role `wanger_app`, which does not own the tables. A forgotten filter returns nothing instead of another person's rows.
+2. Composite foreign keys make links across accounts impossible.
+3. Deleting an account cascades to all its rows. `ai_usage` keeps the cost without the account.
+4. Deleting a conversation or message deletes memories that came from it.
+5. A withdrawn consent stops use at once. Granting it again does not revive older memories; the user saves each one again.
+6. Memory suggestions run only on request, are not stored, and never read messages older than the last memory deletion. That prevents silent reconstruction without keeping what was deleted.

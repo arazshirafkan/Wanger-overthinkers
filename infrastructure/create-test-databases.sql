@@ -1,1 +1,2 @@
 CREATE DATABASE wanger_test;
+CREATE DATABASE wanger_e2e;

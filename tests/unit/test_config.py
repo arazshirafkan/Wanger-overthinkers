@@ -1,7 +1,7 @@
 import pytest
 from pydantic import SecretStr, ValidationError
 
-from backend.core.config import AppEnv, Settings
+from backend.core.config import AppEnv, Settings, SignupMode
 
 
 @pytest.fixture(autouse=True)
@@ -34,3 +34,36 @@ def test_log_level_is_case_insensitive(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("LOG_LEVEL", "debug")
     settings = Settings(app_env=AppEnv.TEST, database_url=SecretStr("postgresql://host/db"))
     assert settings.log_level == "DEBUG"
+
+
+def ai_settings(**overrides: object) -> Settings:
+    values: dict[str, object] = {
+        "app_env": "test",
+        "database_url": "postgresql://host/db",
+        "ai_provider": "openai_compatible",
+        "ai_model": "m",
+    }
+    return Settings.model_validate(values | overrides)
+
+
+def test_defaults_cost_nothing_and_accept_nobody() -> None:
+    settings = Settings(app_env=AppEnv.TEST, database_url=SecretStr("postgresql://host/db"))
+    assert settings.ai_provider == "demo"
+    assert settings.ai_monthly_budget_usd == 0
+    assert settings.signup_mode is SignupMode.CLOSED
+
+
+@pytest.mark.parametrize(
+    "url", ["http://localhost:11434/v1", "http://ollama:11434/v1", "http://192.168.1.5:8080/v1"]
+)
+def test_a_self_hosted_model_needs_no_price(url: str) -> None:
+    assert ai_settings(ai_base_url=url).ai_is_self_hosted
+
+
+def test_a_hosted_model_needs_a_price_and_encryption() -> None:
+    price = {"ai_input_usd_per_million": 1, "ai_output_usd_per_million": 2}
+    with pytest.raises(ValidationError, match="AI_INPUT_USD_PER_MILLION"):
+        ai_settings(ai_base_url="https://ai.example.com/v1")
+    with pytest.raises(ValidationError, match="https"):
+        ai_settings(ai_base_url="http://ai.example.com/v1", **price)
+    assert not ai_settings(ai_base_url="https://ai.example.com/v1", **price).ai_is_self_hosted

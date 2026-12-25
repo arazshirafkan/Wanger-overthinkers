@@ -18,7 +18,7 @@ jobs:
   backend:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
-    services:
+    services: &database
       database:
         image: postgres:17
         env:
@@ -38,15 +38,23 @@ jobs:
           persist-credentials: false
       - uses: astral-sh/setup-uv@c771a70e6277c0a99b617c7a806ffedaca235ff9 # v9.0.0
       - run: uv sync --locked
+      - name: Known vulnerabilities in dependencies
+        run: |
+          uv export --locked --no-dev --no-emit-project --quiet > requirements.txt
+          uvx pip-audit==2.10.1 --disable-pip --require-hashes --requirement requirements.txt
       - run: make check-backend
 
   web:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
+    services: *database
+    env:
+      E2E_DATABASE_URL: postgresql://wanger:ci-only@127.0.0.1:5432/wanger_test
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - uses: astral-sh/setup-uv@c771a70e6277c0a99b617c7a806ffedaca235ff9 # v9.0.0
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
@@ -55,3 +63,23 @@ jobs:
       - run: npm --prefix apps/web ci
       - run: npm --prefix apps/web audit --omit=dev --audit-level=high
       - run: make check-web
+      - run: npm --prefix apps/web exec -- playwright install --with-deps --only-shell chromium
+      - run: uv sync --locked
+      - run: npm --prefix apps/web run e2e
+
+  container:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Follow the README on a clean machine
+        run: |
+          cp .env.example .env
+          docker compose -f infrastructure/compose.yaml --profile app up --build --detach
+          curl --silent --fail --retry 30 --retry-delay 2 --retry-all-errors http://localhost:8000/health/ready
+          curl --silent --fail http://localhost:8000/ | grep "Wanger Overthinkers"
+      - name: Show logs
+        if: failure()
+        run: docker compose -f infrastructure/compose.yaml --profile app logs

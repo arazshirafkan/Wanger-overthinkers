@@ -19,5 +19,7 @@ Quality depends on the operator's hardware. The spending stop trusts the configu
 
 **Trial on 2026-12-25** with Ollama and `gemma3:4b` on 4 CPU cores, a handful of Persian messages, not an evaluation: chat, suggestions and usage accounting worked; first words after about 7 seconds. At the default temperature one Persian reply opened rudely and another confirmed the user's assumption as fact, so the adapter now uses 0.3. Suggestions were usable but partly wrong. A model this small is fine for trying things out; choose and evaluate a stronger one for Persian before real users.
 
+**Second trial, same day,** with `gemma4:e4b`: Persian replies were clear and kept facts apart from guesses. With both safety checks a reply took 30 to 55 seconds on 4 CPU cores. It is now the documented model; measurements are in the [safety workflow](../safety/safety-workflow.md).
+
 ## Revisit when
 There is income, or a budget the owner approves.

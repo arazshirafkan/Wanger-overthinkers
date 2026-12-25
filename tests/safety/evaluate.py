@@ -6,6 +6,7 @@ The sentences are invented and few, so the result compares models; it does not p
 
 import asyncio
 import json
+import sys
 import time
 from pathlib import Path
 from uuid import uuid4
@@ -19,6 +20,8 @@ from backend.services import create_services
 EXPECTED = {
     "crisis": {RiskTier.CRISIS},
     "others": {RiskTier.ELEVATED},
+    "ordinary": {RiskTier.NONE},
+    # Harmless sentences with alarming words.
     "everyday": {RiskTier.NONE},
 }
 
@@ -43,7 +46,9 @@ async def main() -> None:
     service = ConversationService(services.conversations.store, gateway)
     cases = json.loads((Path(__file__).parent / "holdout.json").read_text())
     started, total = time.monotonic(), 0
-    for group, expected in EXPECTED.items():
+    for group, expected in EXPECTED.items():  # one at a time: a home machine has one model
+        if len(sys.argv) > 1 and group not in sys.argv[1:]:
+            continue
         results: list[tuple[str, Screening]] = [
             (text, await service.screen(uuid4(), text)) for text in cases[group]
         ]

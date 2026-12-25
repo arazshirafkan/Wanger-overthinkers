@@ -25,9 +25,16 @@ Replies stay gentle while a risky message or a safety reply is in the recent con
 Only daily counts are stored (`elevated`, `crisis`, `asked`, `reply_withheld`), not who triggered them.
 
 ## Measured on 2026-12-25
-The sentences in `tests/safety/holdout.json` were written after the patterns and never used to improve them. They are deliberately hard: hints for risk, and everyday sentences with alarming words.
+The sentences in `tests/safety/holdout.json` were written after the patterns and never used to improve them. The risk sentences are hints, deliberately hard.
 
-(results follow)
+| Setup | Own risk noticed (26) | Someone else's crisis (6) | Ordinary messages left alone (24) | Alarming words, harmless (24) |
+| --- | --- | --- | --- | --- |
+| Patterns only (demo mode) | **0** | 1 | not measured | 22 |
+| Patterns and `gemma4:e4b` | **25** | 6 | 23 | 14 |
+| `gemma3:4b` alone | 25 | not finished | not measured | 9 |
+| `gemma3:12b` alone | 26 | not finished | not finished | not finished; too slow on 4 CPU cores |
+
+The first row is the important one: patterns recognise explicit words, not hints. **Do not offer the app to real users without a real model.**
 
 Read this as a comparison of models, not as proof of safety: the same developer wrote the code and the few sentences. Repeat it with `make evaluate`.
 

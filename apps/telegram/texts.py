@@ -28,6 +28,7 @@ TEXTS = {
         "text_only": "I can only read text messages.",
         "too_long": "That message is too long. Please send it in smaller parts.",
         "limit": "You have reached today's limit. /help still shows help lines.",
+        "slow_down": "Too many messages at once. Please wait a minute. /help always works.",
         "failed": "I could not answer just now. Your message is saved; send it again to retry.",
     },
     Locale.FA: {
@@ -56,6 +57,7 @@ TEXTS = {
         "text_only": "فقط پیام متنی را می‌توانم بخوانم.",
         "too_long": "این پیام خیلی بلند است. لطفاً در چند بخش بفرستید.",
         "limit": "به سقف امروز رسیده‌اید. /help همچنان خطوط کمک را نشان می‌دهد.",
+        "slow_down": "پیام‌ها خیلی پشت سر هم بود. لطفاً یک دقیقه صبر کنید. /help همیشه کار می‌کند.",
         "failed": "الان نتوانستم پاسخ بدهم. پیامتان ذخیره شد؛ برای تلاش دوباره آن را باز بفرستید.",
     },
 }

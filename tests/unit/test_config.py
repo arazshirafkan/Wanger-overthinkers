@@ -46,6 +46,20 @@ def ai_settings(**overrides: object) -> Settings:
     return Settings.model_validate(values | overrides)
 
 
+@pytest.mark.parametrize("key", ["short", "x" * 44])
+def test_the_encryption_key_must_be_a_real_one(key: str) -> None:
+    with pytest.raises(ValidationError, match="openssl rand") as error:
+        ai_settings(data_encryption_key=key)
+    assert key not in str(error.value)
+
+
+def test_strangers_cannot_sign_up_in_production_without_approvals() -> None:
+    public = {"app_env": "production", "signup_mode": "open", "ai_provider": "demo"}
+    with pytest.raises(ValidationError, match="RELEASE_APPROVALS"):
+        ai_settings(**public, release_approvals="safety,privacy")
+    assert ai_settings(**public, release_approvals="safety, privacy, security")
+
+
 def test_defaults_cost_nothing_and_accept_nobody() -> None:
     settings = Settings(app_env=AppEnv.TEST, database_url=SecretStr("postgresql://host/db"))
     assert settings.ai_provider == "demo"

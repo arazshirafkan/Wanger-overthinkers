@@ -6,10 +6,12 @@
 | --- | --- | --- |
 | `accounts`, `account_identities` | Status; external logins (password, Telegram) | No: read before the account is known |
 | `password_credentials`, `sessions`, `telegram_link_codes` | Hashes only | No, same reason |
-| `profiles` | Language, optional country, memory cutoff | Yes |
-| `conversations`, `messages` | Private content, optional rating | Yes |
+| `account_keys` | The account's data key, encrypted (ADR 0009) | Yes |
+| `profiles` | Language, optional country, usual style, memory cutoff | Yes |
+| `conversations`, `messages` | Private content, **encrypted**; optional rating | Yes |
 | `consents` | Append-only grants and withdrawals per category | Yes |
-| `memories` | See below | Yes |
+| `memories` | See below; content **encrypted** | Yes |
+| `goals`, `exercises` | Goals and written exercises, **encrypted** | Yes |
 | `companion_settings` | Check-in schedule | Yes |
 | `ai_usage` | Tokens and cost, no content | No |
 | `risk_counts` | Screening hits per day, **not** linked to accounts | No |
@@ -22,9 +24,10 @@
 - Status is computed: `active`, `paused`, `expired`, `consent_withdrawn`. Deleting removes the row.
 
 ## Rules
-1. The application runs as the role `wanger_app`, which does not own the tables. A forgotten filter returns nothing instead of another person's rows.
+1. The application logs in as `wanger_runtime` and acts as the role `wanger_app`. Neither owns the tables. A forgotten filter returns nothing instead of another person's rows.
 2. Composite foreign keys make links across accounts impossible.
 3. Deleting an account cascades to all its rows. `ai_usage` keeps the cost without the account.
 4. Deleting a conversation or message deletes memories that came from it.
 5. A withdrawn consent stops use at once. Granting it again does not revive older memories; the user saves each one again.
-6. Memory suggestions run only on request, are not stored, and never read messages older than the last memory deletion. That prevents silent reconstruction without keeping what was deleted.
+6. After a memory is deleted, the AI never sees messages from before that moment again, in replies or suggestions. The user still sees them.
+7. Memory suggestions run only on request and are not stored.

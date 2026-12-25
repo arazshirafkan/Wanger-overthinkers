@@ -7,6 +7,7 @@ from datetime import UTC, datetime
 import httpx2
 
 from backend.core.config import Settings
+from backend.core.crypto import KeyRing, decode_master_key
 from backend.infrastructure.ai.demo import DemoProvider
 from backend.infrastructure.ai.openai_compatible import OpenAiCompatibleProvider
 from backend.infrastructure.persistence.accounts import AccountStore
@@ -37,7 +38,10 @@ class Services:
 
 
 def create_services(settings: Settings, provider: AiProvider | None = None) -> Services:
-    database = Database(settings.database_url.get_secret_value())
+    database = Database(
+        settings.database_url.get_secret_value(),
+        KeyRing(decode_master_key(settings.data_encryption_key.get_secret_value())),
+    )
     # Local models can take a while to load before the first token.
     http = httpx2.AsyncClient(timeout=httpx2.Timeout(110, connect=10))
     gateway = AiGateway(
@@ -69,5 +73,6 @@ def _create_provider(settings: Settings, http: httpx2.AsyncClient) -> AiProvider
             base_url=settings.ai_base_url,
             model=settings.ai_model,
             api_key=settings.ai_api_key.get_secret_value() if settings.ai_api_key else None,
+            reasoning_effort=settings.ai_reasoning_effort,
         )
     return DemoProvider()

@@ -1,3 +1,4 @@
+import base64
 import json
 import os
 from collections.abc import AsyncIterator, Callable, Iterator, Sequence
@@ -18,10 +19,15 @@ from backend.api.app import create_app
 from backend.core.config import AppEnv, Settings, SignupMode
 from backend.infrastructure.persistence.models import Base
 from backend.modules.ai import Capabilities, ChatMessage, ProviderError, TextDelta, Usage
+from backend.modules.safety import REPLY_CHECK_PROMPT, SCREENING_PROMPT
 from backend.services import Services, create_services
 
 REPOSITORY_ROOT = Path(__file__).parents[1]
 PASSWORD = "correct horse battery"  # noqa: S105
+TEST_KEY = base64.b64encode(b"k" * 32).decode()
+
+
+os.environ.setdefault("DATA_ENCRYPTION_KEY", TEST_KEY)
 
 
 @pytest.fixture(scope="session")
@@ -43,6 +49,7 @@ def settings(database_url: str) -> Settings:
         _env_file=None,
         app_env=AppEnv.TEST,
         database_url=SecretStr(database_url),
+        data_encryption_key=SecretStr(TEST_KEY),
         signup_mode=SignupMode.OPEN,
         telegram_bot_token=SecretStr("test-token"),
         telegram_bot_username="test_bot",
@@ -54,6 +61,7 @@ def alembic_config(database_url: str) -> Iterator[Config]:
     with pytest.MonkeyPatch.context() as patch:
         patch.setenv("APP_ENV", "test")
         patch.setenv("DATABASE_URL", database_url)
+        patch.setenv("DATA_ENCRYPTION_KEY", TEST_KEY)
         yield Config(REPOSITORY_ROOT / "alembic.ini")
 
 
@@ -86,11 +94,23 @@ class FakeProvider:
     failures: int = 0
     fail_midway: bool = False
     usage: Usage | None = None
+    # Answers to the safety checks, which are recorded apart from the replies.
+    screening: str = "OK"
+    check: str = "SAFE"
+    checks_fail: bool = False
+    checks: list[list[ChatMessage]] = field(default_factory=list)
     calls: list[list[ChatMessage]] = field(default_factory=list)
 
     async def stream(
-        self, messages: Sequence[ChatMessage], max_output_tokens: int
+        self, messages: Sequence[ChatMessage], max_output_tokens: int, temperature: float
     ) -> AsyncIterator[TextDelta | Usage]:
+        if messages[0].content in (SCREENING_PROMPT, REPLY_CHECK_PROMPT):
+            self.checks.append(list(messages))
+            if self.checks_fail:
+                raise ProviderError("down")
+            is_screening = messages[0].content == SCREENING_PROMPT
+            yield TextDelta(self.screening if is_screening else self.check)
+            return
         self.calls.append(list(messages))
         if self.failures:
             self.failures -= 1

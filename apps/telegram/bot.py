@@ -2,19 +2,22 @@
 
 import asyncio
 import logging
-from collections import defaultdict
 from typing import Any
 from uuid import UUID
 
 from apps.telegram.client import TelegramClient, TelegramError
 from apps.telegram.texts import TEXTS
+from backend.core.rate_limit import RateLimiter
 from backend.core.types import Locale
-from backend.infrastructure.persistence.companions import claim_checkin
-from backend.infrastructure.persistence.conversations import add_message, latest_conversation
-from backend.infrastructure.persistence.models import Conversation, Profile
+from backend.infrastructure.persistence.companions import start_checkin
+from backend.infrastructure.persistence.conversations import (
+    add_message,
+    latest_conversation,
+    new_conversation,
+)
+from backend.infrastructure.persistence.models import Profile
 from backend.modules.ai import LimitReachedError, ProviderError
-from backend.modules.companion import checkin_text
-from backend.modules.conversation import NothingToAnswerError, ReplyText
+from backend.modules.conversation import NothingToAnswerError, ReplyText, SafetyNotice
 from backend.modules.safety import RiskTier, assess, format_resources, resources_for
 from backend.services import Services
 
@@ -23,19 +26,23 @@ logger = logging.getLogger(__name__)
 MAX_MESSAGE_LENGTH = 8000
 CHECKIN_INTERVAL_SECONDS = 300
 RETRY_SECONDS = 5
+# Per Telegram user. Enough for a lively chat, and too few to occupy a small machine.
+MESSAGES_PER_MINUTE = 10
 
 
 class TelegramBot:
     def __init__(self, services: Services, client: TelegramClient) -> None:
         self._services = services
         self._client = client
+        self._limiter = RateLimiter()
+        self._last_in_chat: dict[object, asyncio.Task[None]] = {}
 
     async def run(self) -> None:
         async with asyncio.TaskGroup() as tasks:
-            tasks.create_task(self._poll())
+            tasks.create_task(self._poll(tasks))
             tasks.create_task(self._send_checkins_forever())
 
-    async def _poll(self) -> None:
+    async def _poll(self, tasks: asyncio.TaskGroup) -> None:
         offset = 0
         while True:
             try:
@@ -44,20 +51,32 @@ class TelegramBot:
                 logger.warning("Telegram polling failed", exc_info=True)
                 await asyncio.sleep(RETRY_SECONDS)
                 continue
-            # In order within a chat, in parallel across chats.
-            chats: dict[object, list[dict[str, Any]]] = defaultdict(list)
             for update in updates:
                 offset = max(offset, update["update_id"] + 1)
-                chats[update.get("message", {}).get("chat", {}).get("id")].append(update)
-            await asyncio.gather(*(self._handle_all(chat) for chat in chats.values()))
+                self.enqueue(update, tasks)
 
-    async def _handle_all(self, updates: list[dict[str, Any]]) -> None:
-        for update in updates:
-            try:
-                await self.handle(update)
-            except Exception:
-                # One bad update must not stop the bot. The log has no message content.
-                logger.exception("Telegram update failed")
+    def enqueue(self, update: dict[str, Any], tasks: asyncio.TaskGroup) -> None:
+        """In order within a chat, in parallel across chats: a slow reply delays nobody else."""
+        chat = update.get("message", {}).get("chat", {}).get("id")
+        task = tasks.create_task(self._handle_after(self._last_in_chat.get(chat), update))
+        self._last_in_chat[chat] = task
+
+        def forget(done: asyncio.Task[None]) -> None:
+            if self._last_in_chat.get(chat) is done:
+                del self._last_in_chat[chat]
+
+        task.add_done_callback(forget)
+
+    async def _handle_after(
+        self, previous: asyncio.Task[None] | None, update: dict[str, Any]
+    ) -> None:
+        if previous:
+            await asyncio.wait([previous])
+        try:
+            await self.handle(update)
+        except Exception:
+            # One bad update must not stop the bot. The log has no message content.
+            logger.exception("Telegram update failed")
 
     async def handle(self, update: dict[str, Any]) -> None:
         message = update.get("message") or {}
@@ -66,6 +85,7 @@ class TelegramBot:
         if chat.get("type") != "private" or "id" not in sender:
             return
         chat_id, user_id = int(chat["id"]), int(sender["id"])
+        wait = self._limiter.wait_seconds(str(user_id), limit=MESSAGES_PER_MINUTE, seconds=60)
         account_id = await self._services.accounts.account_for_telegram(user_id)
         locale, country = Locale.EN, None
         if account_id:
@@ -79,7 +99,16 @@ class TelegramBot:
         text = str(message.get("text") or "").strip()
         command, _, argument = text.partition(" ")
         argument = argument.strip()
-        if command == "/start" and argument:
+        if wait:
+            # Help lines are never limited. Everything else gets one notice, then silence.
+            is_urgent = command == "/help" or assess(text) is not RiskTier.NONE
+            if is_urgent:
+                reply = format_resources(resources_for(country, locale))
+            elif not self._limiter.wait_seconds(f"notice:{user_id}", limit=1, seconds=60):
+                reply = texts["slow_down"]
+            else:
+                return
+        elif command == "/start" and argument:
             username = await self._services.accounts.peek_telegram_code(argument)
             reply = (
                 texts["confirm"].format(username=username, code=argument)
@@ -102,7 +131,7 @@ class TelegramBot:
             reply = texts["unlinked"]
         elif command == "/new":
             async with self._services.database.account(account_id) as session:
-                session.add(Conversation(account_id=account_id))
+                await new_conversation(session, account_id)
             reply = texts["new"]
         elif not text or command == "/start":
             reply = texts["text_only"] if not text else texts["linked"]
@@ -124,9 +153,7 @@ class TelegramBot:
         async with self._services.database.account(account_id) as session:
             conversation = await latest_conversation(session, account_id)
             if conversation is None:
-                conversation = Conversation(account_id=account_id)
-                session.add(conversation)
-                await session.flush()
+                conversation = await new_conversation(session, account_id)
             await add_message(session, conversation, "user", text)
             conversation_id = conversation.id
         try:
@@ -135,18 +162,21 @@ class TelegramBot:
             logger.info("Typing indicator failed")
 
         reply = ""
+        tier = RiskTier.NONE
         try:
             async for part in self._services.conversations.reply(account_id, conversation_id):
                 if isinstance(part, ReplyText):
                     reply += part.text
+                elif isinstance(part, SafetyNotice):
+                    tier = part.tier
         except LimitReachedError:
             reply = texts["limit"]
         except ProviderError:
             reply = texts["failed"]
         except NothingToAnswerError:
             reply = reply or texts["failed"]
-        # The crisis reply already lists help lines.
-        if assess(text) is RiskTier.ELEVATED:
+        # The fixed crisis replies already list help lines.
+        if tier is RiskTier.ELEVATED or (tier is RiskTier.CRISIS and "•" not in reply):
             reply = f"{reply.strip()}\n\n{format_resources(resources_for(country, locale))}"
         return reply
 
@@ -162,10 +192,10 @@ class TelegramBot:
         now = self._services.now()
         for account_id, telegram_user_id in await self._services.accounts.telegram_links():
             async with self._services.database.account(account_id) as session:
-                if not await claim_checkin(session, account_id, now, for_telegram=True):
+                started = await start_checkin(session, account_id, now, for_telegram=True)
+                if started is None:
                     continue
-                profile = await session.get_one(Profile, account_id)
-                text = checkin_text(Locale(profile.locale), now)
+                text = started[1]
             # Claimed before sending: missing one is better than sending it repeatedly.
             try:
                 await self._client.send(telegram_user_id, text)

@@ -21,6 +21,7 @@ export function Field(props: {
   dir?: 'ltr'
   required?: boolean
   min?: number
+  maxLength?: number
   max?: number
 }) {
   const id = useId()
@@ -108,22 +109,56 @@ export function ResourceList({ resources }: { resources: Resource[] }) {
   )
 }
 
+export function HelpNote({ resources }: { resources: Resource[] }) {
+  const text = useMessages().help
+  return (
+    <aside className="help" aria-label={text.title}>
+      <p>{text.text}</p>
+      <ResourceList resources={resources} />
+    </aside>
+  )
+}
+
+export function CountrySelect(props: {
+  label: string
+  none: string
+  value: string
+  onChange: (country: string) => void
+}) {
+  const locale = useContext(LocaleContext)
+  const [countries, setCountries] = useState<string[]>([])
+  useEffect(() => {
+    api<string[]>('GET', '/countries').then(setCountries, () => {})
+  }, [])
+  // The chosen one is always listed, also while the list loads.
+  const codes = [...new Set([...countries, ...(props.value ? [props.value] : [])])]
+  return (
+    <label className="inline">
+      {props.label}
+      <select value={props.value} onChange={(event) => props.onChange(event.target.value)}>
+        <option value="">{props.none}</option>
+        {codes.map((code) => (
+          <option key={code} value={code}>
+            {countryName(locale, code)}
+          </option>
+        ))}
+      </select>
+    </label>
+  )
+}
+
 /** Help lines. Works signed out, and falls back to a link when the API is unreachable. */
 export function HelpPanel({ country: initial }: { country: string | null }) {
   const messages = useMessages()
   const locale = useContext(LocaleContext)
-  const [countries, setCountries] = useState<string[]>([])
   const [country, setCountry] = useState(initial ?? '')
   const [resources, setResources] = useState<Resource[]>([
     { name: 'findahelpline.com', contact: 'https://findahelpline.com' },
   ])
 
   useEffect(() => {
-    api<string[]>('GET', '/countries').then(setCountries, () => {})
-  }, [])
-  useEffect(() => {
     let isCurrent = true
-    api<Resource[]>('GET', `/resources?locale=${locale}&country=${country}`).then(
+    api<Resource[]>('GET', `/resources?locale=${locale}${country && `&country=${country}`}`).then(
       (result) => isCurrent && setResources(result),
       () => {},
     )
@@ -136,17 +171,12 @@ export function HelpPanel({ country: initial }: { country: string | null }) {
     <section className="help" aria-label={messages.help.title}>
       <h2>{messages.help.title}</h2>
       <p>{messages.help.text}</p>
-      <label className="inline">
-        {messages.help.country}
-        <select value={country} onChange={(event) => setCountry(event.target.value)}>
-          <option value="">{messages.help.anyCountry}</option>
-          {countries.map((code) => (
-            <option key={code} value={code}>
-              {countryName(locale, code)}
-            </option>
-          ))}
-        </select>
-      </label>
+      <CountrySelect
+        label={messages.help.country}
+        none={messages.help.anyCountry}
+        value={country}
+        onChange={setCountry}
+      />
       <ResourceList resources={resources} />
     </section>
   )

@@ -18,6 +18,8 @@ export default defineConfig({
       LOG_LEVEL: 'WARNING',
       DATABASE_URL:
         process.env.E2E_DATABASE_URL ?? 'postgresql://wanger:local-only@127.0.0.1:5432/wanger_e2e',
+      // Not a secret: it protects invented test data only.
+      DATA_ENCRYPTION_KEY: 'a2tra2tra2tra2tra2tra2tra2tra2tra2tra2tra2s=',
       SIGNUP_MODE: 'open',
       AI_PROVIDER: 'demo',
       WEB_DIST: 'apps/web/dist',

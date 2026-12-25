@@ -5,7 +5,7 @@ from sqlalchemy import func, select, text, update
 
 from backend.infrastructure.persistence.database import Database
 from backend.infrastructure.persistence.models import AiUsage
-from backend.modules.ai import Capabilities, LimitReachedError, Usage
+from backend.modules.ai import Capabilities, LimitReachedError, Purpose, Usage
 
 
 class DatabaseUsageLedger:
@@ -17,7 +17,12 @@ class DatabaseUsageLedger:
         self._daily_replies = daily_replies_per_account
 
     async def reserve(
-        self, account_id: UUID, capabilities: Capabilities, worst_case: Usage, cost: int
+        self,
+        account_id: UUID,
+        purpose: Purpose,
+        capabilities: Capabilities,
+        worst_case: Usage,
+        cost: int,
     ) -> UUID:
         now = datetime.now(UTC)
         month_start = now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
@@ -28,9 +33,10 @@ class DatabaseUsageLedger:
                 select(func.count())
                 .select_from(AiUsage)
                 .where(AiUsage.account_id == account_id)
+                .where(AiUsage.purpose != Purpose.SCREENING)
                 .where(AiUsage.created_at > now - timedelta(days=1))
             )
-            if (replies or 0) >= self._daily_replies:
+            if purpose is not Purpose.SCREENING and (replies or 0) >= self._daily_replies:
                 raise LimitReachedError("daily replies")
             spent = await session.scalar(
                 select(func.coalesce(func.sum(AiUsage.cost_micro_usd), 0)).where(
@@ -41,6 +47,7 @@ class DatabaseUsageLedger:
                 raise LimitReachedError("monthly budget")
             usage = AiUsage(
                 account_id=account_id,
+                purpose=purpose,
                 provider=capabilities.provider,
                 model=capabilities.model,
                 input_tokens=worst_case.input_tokens,

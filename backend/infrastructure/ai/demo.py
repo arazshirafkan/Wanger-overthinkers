@@ -29,7 +29,7 @@ class DemoProvider:
     capabilities = Capabilities(provider="demo", model="guided-questions", is_language_model=False)
 
     async def stream(
-        self, messages: Sequence[ChatMessage], max_output_tokens: int
+        self, messages: Sequence[ChatMessage], max_output_tokens: int, temperature: float
     ) -> AsyncIterator[TextDelta | Usage]:
         last = messages[-1].content
         steps = _STEPS["fa" if any("\u0600" <= c <= "\u06ff" for c in last) else "en"]

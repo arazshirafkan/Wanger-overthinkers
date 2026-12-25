@@ -6,12 +6,22 @@ export type SensitiveCategory =
 export type MemoryStatus = 'active' | 'paused' | 'expired' | 'consent_withdrawn'
 
 export type Resource = { name: string; contact: string }
+export type Style = { role: Role; techniques: Technique[] }
+export type ServiceInfo = {
+  needs_invite: boolean
+  is_open: boolean
+  operator_contact: string | null
+  is_reviewed: boolean
+  ai: { is_language_model: boolean; is_self_hosted: boolean }
+}
 export type Account = {
   username: string
   locale: 'en' | 'fa'
   country: string | null
   telegram_linked: boolean
   telegram_available: boolean
+  onboarded: boolean
+  default_style: Style
   ai: { is_language_model: boolean; is_self_hosted: boolean }
 }
 export type Conversation = {
@@ -36,6 +46,27 @@ export type Memory = {
   expires_at: string | null
   created_at: string
   status: MemoryStatus
+}
+export type Goal = {
+  id: string
+  title: string
+  next_step: string
+  status: 'open' | 'done' | 'dropped'
+  share_with_assistant: boolean
+}
+export type ExerciseKind = 'facts_and_guesses' | 'sort_the_worry' | 'weigh_a_decision'
+export type Exercise = {
+  id: string
+  kind: ExerciseKind
+  answers: Record<string, string>
+  created_at: string
+}
+export type Report = {
+  messages: number
+  exercises: number
+  goals_open: number
+  goals_done: number
+  tension: { average_before: number; average_after: number } | null
 }
 export type Companion = {
   enabled: boolean

@@ -20,4 +20,5 @@ RUN useradd --system app
 USER app
 EXPOSE 8000
 # One process on purpose: rate limits live in its memory.
-CMD ["sh", "-c", "alembic upgrade head && exec uvicorn backend.api.app:create_app --factory --host 0.0.0.0"]
+# Migrations are a separate step, because this process must not be able to change the schema.
+CMD ["uvicorn", "backend.api.app:create_app", "--factory", "--host", "0.0.0.0"]

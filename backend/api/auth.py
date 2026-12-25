@@ -18,6 +18,7 @@ from backend.infrastructure.persistence.accounts import (
     DeactivatedError,
     UsernameTakenError,
 )
+from backend.modules.safety import SUPPORTED_COUNTRIES
 from backend.services import Services
 
 router = APIRouter(prefix="/auth", tags=["auth"])
@@ -41,6 +42,7 @@ class SignUp(BaseModel):
     username: Username
     password: NewPassword
     locale: Locale = Locale.EN
+    country: str | None = None
     is_adult: Literal[True]
     invite_code: AnySecret | None = None
 
@@ -92,6 +94,8 @@ def _clear_cookie(response: Response, services: Services) -> None:
 async def sign_up(
     body: SignUp, request: Request, response: Response, services: ServicesDep, limiter: LimiterDep
 ) -> RecoveryCode:
+    if body.country is not None and body.country not in SUPPORTED_COUNTRIES:
+        raise HTTPException(422, "Unknown country")
     settings = services.settings
     ip = request.client.host if request.client else "unknown"
     limiter.check(f"sign-up:{ip}", limit=20, seconds=3600)
@@ -104,7 +108,7 @@ async def sign_up(
             raise HTTPException(403, "Wrong invite code")
     try:
         account_id, recovery_code = await services.accounts.sign_up(
-            body.username, body.password.get_secret_value(), body.locale
+            body.username, body.password.get_secret_value(), body.locale, body.country
         )
     except UsernameTakenError:
         raise HTTPException(409, "Username is taken") from None

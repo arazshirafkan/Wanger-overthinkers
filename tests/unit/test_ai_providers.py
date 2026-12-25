@@ -22,7 +22,7 @@ GOOD = (
 
 def collect(provider: AiProvider) -> list[TextDelta | Usage]:
     async def run() -> list[TextDelta | Usage]:
-        return [event async for event in provider.stream(MESSAGES, 50)]
+        return [event async for event in provider.stream(MESSAGES, 50, 0.2)]
 
     return asyncio.run(run())
 
@@ -54,7 +54,7 @@ def test_request_format() -> None:
     assert seen[0].headers["authorization"] == "Bearer k"
     body = json.loads(seen[0].content)
     assert (body["model"], body["max_tokens"], body["stream"]) == ("m", 50, True)
-    assert body["temperature"] < 0.5
+    assert body["temperature"] == 0.2
     assert body["messages"][1] == {"role": "user", "content": "hello"}
 
 

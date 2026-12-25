@@ -13,6 +13,7 @@ from sqlalchemy import (
     ForeignKeyConstraint,
     Identity,
     Index,
+    LargeBinary,
     MetaData,
     String,
     UniqueConstraint,
@@ -21,6 +22,8 @@ from sqlalchemy import (
     text,
 )
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+
+from backend.infrastructure.persistence.encryption import EncryptedText
 
 
 class Base(DeclarativeBase):
@@ -115,13 +118,27 @@ class TelegramLinkCode(Base):
 # --- Private content. Row-level security limits every query to the current account.
 
 
+class AccountKey(Base):
+    """The account's data key, encrypted with the master key. See backend/core/crypto.py."""
+
+    __tablename__ = "account_keys"
+
+    account_id: Mapped[uuid.UUID] = _account_key()
+    wrapped_key: Mapped[bytes] = mapped_column(LargeBinary)
+
+
 class Profile(Base):
     __tablename__ = "profiles"
 
     account_id: Mapped[uuid.UUID] = _account_key()
     locale: Mapped[str] = mapped_column(server_default="en")
     country: Mapped[str | None]
-    # Suggestions never use messages older than this, so deleted memories are not rebuilt.
+    # Defaults for new conversations, from the optional first-run questions.
+    default_role: Mapped[str] = mapped_column(server_default="listener")
+    default_techniques: Mapped[list[str]] = mapped_column(ARRAY(String), server_default="{}")
+    onboarded: Mapped[bool] = mapped_column(server_default=false())
+    # The AI never sees messages older than this. Set when a memory is deleted, so that
+    # "deleted" also covers the words the memory came from.
     memory_cutoff_at: Mapped[datetime | None] = _optional_time()
 
 
@@ -131,9 +148,11 @@ class Conversation(Base):
 
     id: Mapped[uuid.UUID] = _id()
     account_id: Mapped[uuid.UUID] = _account()
-    title: Mapped[str] = mapped_column(server_default="")
+    title: Mapped[str | None] = mapped_column(EncryptedText)
     role: Mapped[str] = mapped_column(server_default="listener")
     techniques: Mapped[list[str]] = mapped_column(ARRAY(String), server_default="{}")
+    # Opened by the Active Companion and not answered yet.
+    is_open_checkin: Mapped[bool] = mapped_column(server_default=false())
     created_at: Mapped[datetime] = _now()
     updated_at: Mapped[datetime] = _now()
 
@@ -158,7 +177,7 @@ class Message(Base):
     conversation_id: Mapped[uuid.UUID]
     account_id: Mapped[uuid.UUID] = _account()
     author: Mapped[str]
-    content: Mapped[str]
+    content: Mapped[str] = mapped_column(EncryptedText)
     rating: Mapped[int | None]
     created_at: Mapped[datetime] = _now()
 
@@ -212,7 +231,7 @@ class Memory(Base):
     id: Mapped[uuid.UUID] = _id()
     account_id: Mapped[uuid.UUID] = _account()
     kind: Mapped[str]
-    content: Mapped[str]
+    content: Mapped[str] = mapped_column(EncryptedText)
     confidence: Mapped[str]
     # NULL means not sensitive.
     sensitive_category: Mapped[str | None]
@@ -225,6 +244,39 @@ class Memory(Base):
     paused: Mapped[bool] = mapped_column(server_default=false())
     expires_at: Mapped[datetime | None] = _optional_time()
     corrected_at: Mapped[datetime | None] = _optional_time()
+    created_at: Mapped[datetime] = _now()
+
+
+class Goal(Base):
+    __tablename__ = "goals"
+    __table_args__ = (
+        CheckConstraint("status IN ('open', 'done', 'dropped')", name="status_valid"),
+    )
+
+    id: Mapped[uuid.UUID] = _id()
+    account_id: Mapped[uuid.UUID] = _account()
+    title: Mapped[str] = mapped_column(EncryptedText)
+    next_step: Mapped[str] = mapped_column(EncryptedText)
+    status: Mapped[str] = mapped_column(server_default="open")
+    # Off unless the user turns it on for this goal.
+    share_with_assistant: Mapped[bool] = mapped_column(server_default=false())
+    created_at: Mapped[datetime] = _now()
+    finished_at: Mapped[datetime | None] = _optional_time()
+
+
+class Exercise(Base):
+    __tablename__ = "exercises"
+    __table_args__ = (
+        CheckConstraint("tension_before BETWEEN 0 AND 10", name="before_valid"),
+        CheckConstraint("tension_after BETWEEN 0 AND 10", name="after_valid"),
+    )
+
+    id: Mapped[uuid.UUID] = _id()
+    account_id: Mapped[uuid.UUID] = _account()
+    kind: Mapped[str]
+    answers: Mapped[str] = mapped_column(EncryptedText)  # JSON object
+    tension_before: Mapped[int | None]
+    tension_after: Mapped[int | None]
     created_at: Mapped[datetime] = _now()
 
 
@@ -252,6 +304,7 @@ class AiUsage(Base):
     account_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("accounts.id", ondelete="SET NULL"), index=True
     )
+    purpose: Mapped[str] = mapped_column(server_default="reply")
     provider: Mapped[str]
     model: Mapped[str]
     input_tokens: Mapped[int]
@@ -284,11 +337,14 @@ class DeletionTombstone(Base):
 
 
 ROW_LEVEL_SECURITY_TABLES = (
+    "account_keys",
     "profiles",
     "conversations",
     "messages",
     "consents",
     "memories",
+    "goals",
+    "exercises",
     "companion_settings",
 )
-TOMBSTONE_TABLES = ("accounts", "conversations", "messages", "memories")
+TOMBSTONE_TABLES = ("accounts", "conversations", "messages", "memories", "goals", "exercises")

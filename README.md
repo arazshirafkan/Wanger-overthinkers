@@ -23,20 +23,19 @@ A shared backend, web application, and Telegram client. Establish authentication
 With Docker only:
 
 ```sh
-cp .env.example .env
 make app        # http://localhost:8000
 ```
 
-Replies come from a scripted demo until you connect a language model.
+This creates `.env` with your encryption key. **Keep a copy of that file:** without the key, saved conversations cannot be read. Replies come from a scripted demo until you connect a language model.
 
-**A free language model on your own computer** ([Ollama](https://ollama.com), several GB of disk and memory):
+**A free language model on your own computer** ([Ollama](https://ollama.com), about 10 GB of disk and 12 GB of memory):
 
 ```sh
-docker compose -f infrastructure/compose.yaml --profile ai up --detach ollama
-docker compose -f infrastructure/compose.yaml exec ollama ollama pull gemma3:4b
+docker compose --env-file .env -f infrastructure/compose.yaml --profile ai up --detach ollama
+docker compose --env-file .env -f infrastructure/compose.yaml exec ollama ollama pull gemma4:e4b
 ```
 
-In `.env`, set `AI_PROVIDER=openai_compatible`, `AI_MODEL=gemma3:4b`, and `AI_BASE_URL=http://ollama:11434/v1` (or `http://localhost:11434/v1` when you run the API outside Docker). Restart the app. This small model makes mistakes, especially in Persian; a larger one gives better replies if your computer can run it.
+In `.env`, set `AI_PROVIDER=openai_compatible`, `AI_MODEL=gemma4:e4b`, `AI_REASONING_EFFORT=none`, and `AI_BASE_URL=http://ollama:11434/v1` (or `http://localhost:11434/v1` when you run the API outside Docker). Restart the app. Without a graphics card a reply takes up to a minute. The model also does the safety checks, so compare models with `make evaluate`; see the [results](docs/safety/safety-workflow.md).
 
 **Telegram:** create a bot with [@BotFather](https://t.me/BotFather), put its token and username in `.env`, then run `make telegram`, or add `--profile telegram` to the Docker command. No public address is needed.
 
@@ -58,13 +57,13 @@ make web        # http://localhost:5173 (second terminal)
 - `apps/telegram`: Telegram client
 - `apps/web`: web client (Persian and English)
 - `tests`: backend unit and integration tests
-- `infrastructure`: container image and Compose file
+- `infrastructure`: container image, Compose files, backups
 - `docs/product`: product requirements
 - `docs/architecture`: system design
 - `docs/decisions`: Architecture Decision Records
 - `docs/security`: threat model
 - `docs/privacy`: data governance
-- `docs/safety`, `docs/operations`, `docs/legal`: safety workflow, runbook, draft notices
+- `docs/safety`, `docs/operations`, `docs/legal`: safety workflow, review checklist, public server and runbook, draft notices
 - `docs/roadmap`: delivery milestones
 
 Backend style: modular monolith with explicit boundaries. Do not introduce microservices without a demonstrated need.

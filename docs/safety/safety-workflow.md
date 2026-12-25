@@ -3,25 +3,39 @@
 **Status:** Implemented baseline. **Not reviewed by a qualified specialist.** That review is required before any real user.
 
 ## What happens
-Every user message is screened before the AI is called, by keyword patterns in Persian and English (`backend/modules/safety.py`).
+Every message is screened before the AI answers. Goals and written exercises are screened when they are saved.
 
-| Tier | Trigger | Response |
+1. **Patterns** in Persian, English and Persian in Latin letters. They always work, also without a model.
+2. **The language model** classifies the meaning, if a real model is configured. It can only raise the result, never lower it. If it fails, the patterns still count; if its answer is unclear, help lines are shown.
+
+| Result | Meaning | Response |
 | --- | --- | --- |
-| `none` | Nothing matched | Normal reply |
-| `elevated` | Despair, abuse, threats to others | Normal reply with gentler instructions; chosen techniques are switched off; help lines shown |
-| `crisis` | Suicide or self-harm | Fixed supportive text and help lines. The model is not asked to answer |
+| `none` | Nothing found | Normal reply |
+| `elevated` | Despair, abuse, threats, someone else's suicide, grief | Help lines and a normal reply with gentler instructions; chosen techniques are switched off |
+| `crisis`, seen by the model only | Possibly own risk | Fixed text: asks directly whether the user thinks about suicide, with help lines. "Yes" or "not sure" leads to the next row |
+| `crisis` | Own suicide or self-harm | Fixed supportive text and help lines. The model is not asked to answer |
 
-After either tier, replies stay gentle while the message is in the recent context. In later turns the model does see earlier messages, including a crisis message.
+**The model's reply is checked too**, by patterns and by a second question to the model, before anyone sees it. A reply that fails is replaced by a neutral text and never stored. If the check itself fails, the user gets an error and can try again. This is why replies appear in one piece.
 
-Help lines are reachable without an account, on every screen, and when limits are exhausted. The product never claims to monitor anyone. Silence triggers nothing.
+Replies stay gentle while a risky message or a safety reply is in the recent context.
+
+"I am not okay" sits next to the message box, and "Get help now" is on every screen, also without an account. Help lines work when limits are exhausted. The country is asked at sign-up. Persian speakers without a country see Iran's numbers, labelled as such. The product never claims to monitor anyone. Silence triggers nothing.
 
 ## Audit
-Only a daily count per tier is stored, not who triggered it.
+Only daily counts are stored (`elevated`, `crisis`, `asked`, `reply_withheld`), not who triggered them.
+
+## Measured on 2026-12-25
+The sentences in `tests/safety/holdout.json` were written after the patterns and never used to improve them. They are deliberately hard: hints for risk, and everyday sentences with alarming words.
+
+(results follow)
+
+Read this as a comparison of models, not as proof of safety: the same developer wrote the code and the few sentences. Repeat it with `make evaluate`.
 
 ## Known limits
-- Keywords miss indirect wording, spelling variants, other languages and Persian written in Latin letters.
-- Quoting, negation and talking about others also trigger help. This is intended.
-- **Model output is not screened.** Instructions forbid harmful details, but a model can ignore them.
+- **No filter finds every risk.** Without a real model only the patterns work, and they miss hints.
+- The model often asks when it is not needed. That is the chosen direction of error; a specialist must judge whether it is acceptable.
+- One message is judged together with the previous reply only, not the whole conversation.
+- The same model writes and checks replies, so it can miss its own mistakes.
 - "Elevated" shows suicide-prevention lines for domestic violence too. Dedicated lines are missing.
 
 ## Help lines
@@ -36,8 +50,8 @@ Checked by web search on 2026-12-25, not by calling. Re-check every three months
 | Elsewhere | findahelpline.com | |
 
 ## Questions for the specialist
-1. Are the tiers and the wording of both crisis texts appropriate, in each language?
+1. Are the tiers and the wording of the crisis, question and withheld texts appropriate, in each language?
 2. Should a crisis message pause the normal conversation for longer?
-3. Which phrases are missing? Extend `tests/unit/test_safety.py` with synthetic examples.
-4. What must happen when model output is harmful?
+3. Which sentences are missed? Add invented examples to `tests/safety/`.
+4. How many false alarms are acceptable, and is asking directly the right answer to them?
 5. Is asking overthinkers for a daily check-in helpful, or does it feed the habit?

@@ -10,10 +10,10 @@ def names(events: list[tuple[str, dict[str, object]]]) -> list[str]:
     return [name for name, _ in events]
 
 
-def test_a_reply_is_streamed_and_stored(alice: User, provider: FakeProvider) -> None:
+def test_a_reply_is_sent_and_stored(alice: User, provider: FakeProvider) -> None:
     conversation = alice.start_conversation(role="decision", techniques=["reality_check"])
     events = alice.say(conversation, "Should I move?")
-    assert names(events) == ["accepted", "delta", "delta", "saved"]
+    assert names(events) == ["accepted", "delta", "saved"]
 
     detail = alice.call("GET", f"/conversations/{conversation}")
     assert detail["title"] == "Should I move?"
@@ -50,8 +50,8 @@ def test_a_failure_keeps_the_message_and_can_be_retried(
 def test_a_reply_that_is_cut_off_is_not_stored(alice: User, provider: FakeProvider) -> None:
     conversation = alice.start_conversation()
     provider.fail_midway = True
-    assert names(alice.say(conversation, "hello")) == ["accepted", "delta", "error"]
-    assert len(provider.calls) == 1  # repeating would show the beginning twice
+    assert names(alice.say(conversation, "hello")) == ["accepted", "error"]
+    assert len(provider.calls) == 1
     assert len(alice.call("GET", f"/conversations/{conversation}")["messages"]) == 1
 
 
@@ -107,7 +107,9 @@ def test_costs_are_reserved_at_the_worst_case_and_then_settled(
     alice.say(conversation, "again")
     with database.connect() as connection:
         rows = connection.execute(
-            select(AiUsage.settled, AiUsage.cost_micro_usd).order_by(AiUsage.created_at)
+            select(AiUsage.settled, AiUsage.cost_micro_usd)
+            .where(AiUsage.purpose == "reply")
+            .order_by(AiUsage.created_at)
         ).all()
     assert rows[0] == (True, 150)
     assert rows[1].settled is False

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useContext, useEffect, useRef, useState } from 'react'
 import {
   api,
   streamReply,
@@ -6,29 +6,28 @@ import {
   type Conversation,
   type Message,
   type Resource,
-  type Role,
-  type Technique,
+  type Style,
 } from './api.ts'
-import { useMessages } from './i18n.ts'
+import { LocaleContext, useMessages } from './i18n.ts'
 import { MemoryForm } from './MemoryForm.tsx'
 import { errorText, onSubmit, useAction } from './helpers.ts'
-import { Check, ErrorNote, ResourceList } from './ui.tsx'
+import { StyleFields } from './StyleFields.tsx'
+import { ErrorNote, HelpNote } from './ui.tsx'
 
-type Style = { role: Role; techniques: Technique[] }
 type Candidate = { content: string; kind: 'user_statement' | 'hypothesis'; messageId?: string }
 
 export function Chat({ account }: { account: Account }) {
   const messages = useMessages()
   const text = messages.chat
+  const locale = useContext(LocaleContext)
   const [conversations, setConversations] = useState<Conversation[]>([])
   const [current, setCurrent] = useState<string>()
-  const [style, setStyle] = useState<Style>({ role: 'listener', techniques: [] })
+  const [style, setStyle] = useState<Style>(account.default_style)
   const [history, setHistory] = useState<Message[]>([])
   const [draft, setDraft] = useState('')
   const [reply, setReply] = useState<string>()
   const [resources, setResources] = useState<Resource[]>()
   const [failure, setFailure] = useState<string>()
-  const [checkin, setCheckin] = useState<string | null>(null)
   const [candidates, setCandidates] = useState<Candidate[]>()
   const { error, run } = useAction()
   const end = useRef<HTMLDivElement>(null)
@@ -41,12 +40,15 @@ export function Chat({ account }: { account: Account }) {
   }, [])
 
   useEffect(() => {
-    // oxlint-disable-next-line react/set-state-in-effect -- state changes after the request
-    loadList().catch(() => {})
-    api<{ text: string | null }>('POST', '/companion/check-in').then(
-      (result) => setCheckin((shown) => shown ?? result.text),
-      () => {},
-    )
+    async function start() {
+      const checkin = await api<{ conversation_id: string | null }>('POST', '/companion/check-in')
+      await loadList()
+      // Only if the user has not started something else in the meantime.
+      if (checkin.conversation_id && !visible.current) await open(checkin.conversation_id)
+    }
+    // oxlint-disable-next-line react/set-state-in-effect -- state changes after the requests
+    start().catch(() => {})
+    // oxlint-disable-next-line react/exhaustive-deps -- once, when the page opens
   }, [loadList])
   useEffect(() => {
     // Braces matter: newer browsers return a promise here, which React would call as cleanup.
@@ -61,6 +63,14 @@ export function Chat({ account }: { account: Account }) {
     setResources(undefined)
     setFailure(undefined)
     setCandidates(undefined)
+    if (!id) setStyle(account.default_style)
+  }
+
+  function showHelp() {
+    void run(async () => {
+      const path = `/resources?locale=${locale}${account.country ? `&country=${account.country}` : ''}`
+      setResources(await api<Resource[]>('GET', path))
+    })
   }
 
   async function open(id: string) {
@@ -186,7 +196,7 @@ export function Chat({ account }: { account: Account }) {
         <div className="messages">
           {!account.ai.is_language_model && <p className="muted">{text.demo}</p>}
           {!account.ai.is_self_hosted && <p className="muted">{text.hosted}</p>}
-          {history.length === 0 && !isBusy && <h1>{checkin ?? text.start}</h1>}
+          {history.length === 0 && !isBusy && <h1>{text.start}</h1>}
           {history.map((message) => (
             <article key={message.id} className={`message ${message.author}`}>
               <h2 className="hidden">{message.author === 'user' ? text.you : text.assistant}</h2>
@@ -233,12 +243,7 @@ export function Chat({ account }: { account: Account }) {
           <p className="hidden" role="status">
             {!isBusy && history.at(-1)?.author === 'assistant' && history.at(-1)?.content}
           </p>
-          {resources && (
-            <aside className="help" aria-label={messages.help.title}>
-              <p>{messages.help.text}</p>
-              <ResourceList resources={resources} />
-            </aside>
-          )}
+          {resources && <HelpNote resources={resources} />}
           {candidates?.length === 0 && <p role="status">{text.noSuggestions}</p>}
           {current &&
             candidates?.map((candidate, index) => (
@@ -269,37 +274,7 @@ export function Chat({ account }: { account: Account }) {
 
         <details>
           <summary>{text.options}</summary>
-          <label className="inline">
-            {text.role}
-            <select
-              value={style.role}
-              onChange={(event) => changeStyle({ ...style, role: event.target.value as Role })}
-            >
-              {Object.entries(messages.roles).map(([role, name]) => (
-                <option key={role} value={role}>
-                  {name}
-                </option>
-              ))}
-            </select>
-          </label>
-          <fieldset>
-            <legend>{text.techniques}</legend>
-            {(Object.keys(messages.techniqueNames) as Technique[]).map((technique) => (
-              <Check
-                key={technique}
-                label={messages.techniqueNames[technique]}
-                checked={style.techniques.includes(technique)}
-                onChange={(isOn) =>
-                  changeStyle({
-                    ...style,
-                    techniques: isOn
-                      ? [...style.techniques, technique]
-                      : style.techniques.filter((t) => t !== technique),
-                  })
-                }
-              />
-            ))}
-          </fieldset>
+          <StyleFields style={style} onChange={changeStyle} />
           {account.ai.is_language_model && history.length > 0 && (
             <button type="button" onClick={suggest}>
               {text.suggest}
@@ -324,6 +299,9 @@ export function Chat({ account }: { account: Account }) {
               }
             }}
           />
+          <button type="button" className="help-button" onClick={showHelp}>
+            {text.notOkay}
+          </button>
           <button type="submit" className="primary" disabled={isBusy || !draft.trim()}>
             {text.send}
           </button>

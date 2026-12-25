@@ -1,0 +1,61 @@
+# A public server: adds HTTPS, daily backups and alerts. See docs/operations/operations.md.
+#   docker compose --env-file .env -f infrastructure/compose.yaml \
+#     -f infrastructure/compose.production.yaml --profile app up --build --detach
+services:
+  database:
+    ports: !reset []
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set a long random password in .env}
+
+  app:
+    ports: !reset []
+    environment:
+      APP_ENV: production
+      DATABASE_URL: postgresql://wanger_runtime:${APP_DATABASE_PASSWORD:?Set a long random password in .env}@database:5432/wanger
+      # Only Caddy can reach this container, and it replaces what visitors claim about their
+      # address. Without this, all visitors would share one sign-in limit.
+      FORWARDED_ALLOW_IPS: "*"
+
+  caddy:
+    image: caddy:2
+    profiles: [app]
+    environment:
+      DOMAIN: ${DOMAIN:?Set the domain name that points to this server in .env}
+    ports: ["80:80", "443:443", "443:443/udp"]
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - certificates:/data
+    depends_on: [app]
+    restart: unless-stopped
+
+  backup:
+    image: postgres:17
+    profiles: [app]
+    entrypoint: ["sh", "/backup.sh"]
+    environment:
+      PGHOST: database
+      PGUSER: wanger
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      PGDATABASE: wanger
+    volumes:
+      - ./backup.sh:/backup.sh:ro
+      - ../backups:/backups
+    depends_on:
+      prepare: { condition: service_completed_successfully }
+    restart: unless-stopped
+
+  # Needs TELEGRAM_BOT_TOKEN and OPERATOR_TELEGRAM_ID.
+  monitor:
+    image: wanger-overthinkers
+    profiles: [monitor]
+    command: ["python", "-m", "apps.telegram.monitor"]
+    env_file: [../.env]
+    environment:
+      MIGRATION_DATABASE_URL: ""
+      MONITOR_URL: http://app:8000/health/ready
+      BACKUP_DIR: /backups
+    volumes: [../backups:/backups:ro]
+    restart: unless-stopped
+
+volumes:
+  certificates:

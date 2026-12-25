@@ -7,11 +7,15 @@ setup: ## Install all dependencies exactly as locked
 	uv sync --locked
 	npm --prefix apps/web ci
 
-database: ## Start local PostgreSQL
-	docker compose -f infrastructure/compose.yaml up --wait
+env: ## Create .env with an encryption key, or add the key to yours
+	infrastructure/create-env.sh
+
+database: env ## Start local PostgreSQL
+	$(COMPOSE) up --wait
 
 migrate: ## Bring the database schema up to date
 	uv run alembic upgrade head
+	uv run python -m backend.maintenance runtime-user
 
 api: ## Run the API on http://127.0.0.1:8000
 	uv run uvicorn backend.api.app:create_app --factory --reload --reload-dir backend
@@ -22,12 +26,15 @@ web: ## Run the web client on http://localhost:5173
 telegram: ## Run the Telegram bot (needs TELEGRAM_BOT_TOKEN)
 	uv run python -m apps.telegram
 
-app: ## Run everything in containers on http://localhost:8000
-	docker compose -f infrastructure/compose.yaml --profile app up --build
+app: env ## Run everything in containers on http://localhost:8000
+	$(COMPOSE) --profile app up --build
 
 e2e: ## Browser tests against the real API and build
 	npm --prefix apps/web run build
 	npm --prefix apps/web run e2e
+
+evaluate: ## Measure the safety checks with the model configured in .env
+	uv run python -m tests.safety.evaluate
 
 format:
 	uv run ruff check --fix .

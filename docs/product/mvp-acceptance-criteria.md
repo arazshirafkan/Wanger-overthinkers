@@ -10,7 +10,7 @@
 
 ## Conversation (M2)
 - [x] The same account can continue a conversation on web and Telegram.
-- [x] Replies stream on the web; a provider timeout gives a clear, retryable error and loses no user message.
+- [x] Replies arrive over one stream, after a safety check; a provider timeout gives a clear, retryable error and loses no user message.
 - [x] Persian and English work throughout, including layout direction.
 - [ ] Web flows work by keyboard and meet WCAG 2.2 AA. (Built with labels, focus styles and live regions; no audit yet.)
 - [x] Switching AI provider needs configuration only; adapters pass the same contract tests.
@@ -36,6 +36,9 @@
 
 ## Budget ceiling
 The owner decided: **everything must be free.** `AI_MONTHLY_BUDGET_USD` defaults to 0, which makes a paid call impossible (ADR 0008). Raising it is an owner decision.
+
+## Added after the MVP
+Goals, written exercises, the personal 30-day report, and optional first-run questions (PRD).
 
 ## Not in the MVP
 Mobile and desktop apps, public API, billing, connectors, voice.

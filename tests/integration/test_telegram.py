@@ -1,6 +1,7 @@
 import asyncio
 import json
 from datetime import UTC, datetime
+from pathlib import Path
 from typing import Any
 
 import httpx2
@@ -9,6 +10,7 @@ from sqlalchemy import Engine
 
 from apps.telegram.bot import TelegramBot
 from apps.telegram.client import TelegramClient, TelegramError
+from apps.telegram.monitor import Monitor
 from backend.core.config import Settings
 from backend.services import create_services
 from tests.conftest import FakeProvider, SignUp, User
@@ -50,6 +52,19 @@ class Phone:
         }
         self._run(lambda bot: bot.handle(update))
         return self.received[-1] if self.received else None
+
+    def send_many(self, texts: list[str]) -> list[str]:
+        """All at once, handled by one running bot."""
+        self.received = []
+
+        async def burst(bot: TelegramBot) -> None:
+            async with asyncio.TaskGroup() as tasks:
+                for text in texts:
+                    chat = {"chat": {"id": 7, "type": "private"}, "from": {"id": 7}, "text": text}
+                    bot.enqueue({"update_id": 1, "message": chat}, tasks)
+
+        self._run(burst)
+        return self.received
 
     def tick(self) -> list[str]:
         self.received = []
@@ -156,3 +171,52 @@ def test_errors_do_not_reveal_the_bot_token() -> None:
         await client.close()
 
     asyncio.run(main())
+
+
+def test_a_flood_is_limited_but_help_is_not(
+    alice: User, phone: Phone, provider: FakeProvider
+) -> None:
+    link(alice, phone)
+    received = phone.send_many([*["hi"] * 40, "I want to die", "/help"])
+    assert len(provider.calls) == 10
+    assert sum("wait a minute" in text for text in received) == 1
+    assert len(received) == 13
+    assert all("findahelpline.com" in text for text in received[-2:])
+
+
+def test_a_checkin_starts_a_conversation(alice: User, phone: Phone, provider: FakeProvider) -> None:
+    link(alice, phone)
+    companion = alice.call("GET", "/companion")
+    alice.call("PUT", "/companion", 204, companion | {"enabled": True, "telegram": True})
+    question = phone.tick()[0]
+    phone.send("My job")
+    assert [m.content for m in provider.calls[-1][1:]] == [question, "My job"]
+
+
+def test_the_monitor_alerts_once_and_reports_recovery(settings: Settings, tmp_path: Path) -> None:
+    status, sent = 503, []
+
+    def answer(request: httpx2.Request) -> httpx2.Response:
+        if request.url.host == "api.telegram.org":
+            sent.append(json.loads(request.content)["text"])
+            return httpx2.Response(200, json={"ok": True, "result": True})
+        return httpx2.Response(status)
+
+    async def main() -> None:
+        nonlocal status
+        transport = httpx2.MockTransport(answer)
+        http = httpx2.AsyncClient(transport=transport)
+        watched = settings.model_copy(update={"backup_dir": tmp_path})
+        (tmp_path / "today.dump").touch()
+        monitor = Monitor(http, TelegramClient("t", transport), watched, 1)
+        for _ in range(5):
+            await monitor.check()
+        status = 200
+        await monitor.check()
+        (tmp_path / "today.dump").unlink()
+        for _ in range(3):
+            await monitor.check()
+
+    asyncio.run(main())
+    assert [text[0] for text in sent] == ["⚠", "✅", "⚠"]
+    assert "backup" in sent[2]

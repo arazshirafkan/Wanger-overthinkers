@@ -1,4 +1,5 @@
 import { createContext, useContext } from 'react'
+import type { Role } from './api.ts'
 
 const en = {
   tagline: 'A calmer place to think things through.',
@@ -48,7 +49,14 @@ const en = {
     privacy:
       'We store your username, conversations and the memories you approve. Messages are sent to the AI model that writes the replies. You can export or delete everything in Settings.',
   },
-  nav: { chat: 'Chat', memory: 'Memory', settings: 'Settings', help: 'Get help now' },
+  nav: {
+    chat: 'Chat',
+    progress: 'Goals',
+    privacy: 'Privacy',
+    memory: 'Memory',
+    settings: 'Settings',
+    help: 'Get help now',
+  },
   help: {
     title: 'Help from people',
     text: 'If you are in danger or might hurt yourself, contact emergency services now.',
@@ -62,6 +70,7 @@ const en = {
     start: 'What is on your mind?',
     placeholder: 'Write a message…',
     send: 'Send',
+    notOkay: 'I am not okay',
     you: 'You',
     assistant: 'Assistant',
     writing: 'Writing…',
@@ -79,6 +88,107 @@ const en = {
     confirmDelete: 'Delete this conversation and every memory that came from it?',
     demo: 'Demo mode: replies are a fixed series of questions, not a language model.',
     hosted: 'Replies are written by an external AI provider that receives your messages.',
+  },
+  welcome: {
+    title: 'Welcome',
+    text: 'Two optional questions, so that the assistant can start in a way that suits you. You can change this at any time in Settings.',
+    reason: 'What would help you most right now?',
+    reasons: {
+      listener: 'Someone who listens',
+      worry: 'Sorting my worries',
+      decision: 'Making a decision',
+      self_understanding: 'Understanding myself better',
+      analyst: 'Looking at things logically',
+      general: 'I do not know yet',
+    } as Record<Role, string>,
+    more: 'Choose techniques (optional)',
+    start: 'Start',
+    skip: 'Skip',
+  },
+  progress: {
+    title: 'Goals and exercises',
+    goals: 'Goals',
+    goalsText: 'Small is fine. The assistant sees a goal only if you share it.',
+    goal: 'Goal',
+    nextStep: 'Next small step (optional)',
+    share: 'Share with the assistant',
+    shared: 'shared with the assistant',
+    addGoal: 'Add goal',
+    status: { open: 'Open', done: 'Done', dropped: 'Let go' },
+    setStatus: { open: 'Reopen', done: 'Mark as done', dropped: 'Let it go' },
+    exercises: 'Written exercises',
+    exercisesText: 'Short and private. Answer only what you want; the assistant does not see them.',
+    kinds: {
+      facts_and_guesses: {
+        name: 'Facts and guesses',
+        questions: {
+          situation: 'What happened?',
+          facts: 'What do you know for sure?',
+          guesses: 'What are you assuming?',
+          other_explanation: 'What else could explain it?',
+        },
+      },
+      sort_the_worry: {
+        name: 'Sort a worry',
+        questions: {
+          worry: 'What worries you?',
+          can_influence: 'Which part can you influence?',
+          cannot_influence: 'Which part can you not influence?',
+          next_step: 'One small step, or permission to leave it for today',
+        },
+      },
+      weigh_a_decision: {
+        name: 'Weigh a decision',
+        questions: {
+          options: 'What are the options?',
+          what_matters: 'What matters most to you here?',
+          can_be_undone: 'Which option could be undone later?',
+          next_step: 'What is enough for a first step?',
+        },
+      },
+    },
+    before: 'Tension before, 0 to 10 (optional)',
+    after: 'Tension after, 0 to 10 (optional)',
+    report: 'Your last 30 days',
+    reportText: 'Only for you. These are counts, not a score or a diagnosis.',
+    numbers: {
+      messages: 'Messages you wrote',
+      exercises: 'Exercises',
+      goals_done: 'Goals done',
+      goals_open: 'Open goals',
+      tension: 'Average tension before → after',
+    },
+  },
+  privacy: {
+    title: 'Privacy',
+    draft:
+      'Draft: this text has not been reviewed by a lawyer yet, and the service is a test version.',
+    sections: [
+      {
+        title: 'What is stored',
+        body: 'Your username, a protected form of your password, language and country, your conversations, goals, exercises, approved memories and consents, check-in settings, your Telegram ID if you link it, and usage numbers without content. We do not ask for your name, email or phone number.',
+      },
+      {
+        title: 'Protection',
+        body: 'What you write is encrypted in the database. The service itself must read it to reply, so this is not end-to-end encryption.',
+      },
+      {
+        title: 'Automated safety checks',
+        body: 'Software checks your messages and the replies for signs of danger, to show help lines. It can be wrong and it can miss something. Only daily counts are kept, not who caused them. Nobody watches your chat.',
+      },
+      {
+        title: 'How long, and your choices',
+        body: 'Until you delete it. Backups expire within 30 days. In Settings you can export or delete everything, or deactivate your account.',
+      },
+    ],
+    ai: 'Who writes the replies',
+    aiDemo: 'A fixed script on this server. No AI model receives your messages.',
+    aiOwn:
+      'An AI model that the operator of this service runs. Messages do not go to an outside AI company.',
+    aiExternal: 'An outside AI provider receives your messages in order to write the replies.',
+    contact: 'Who is responsible',
+    noContact: 'The operator has not entered contact details yet.',
+    back: 'Back',
   },
   roles: {
     listener: 'Empathetic listener',
@@ -123,7 +233,7 @@ const en = {
     consentText:
       'Withdrawing consent stops use at once. The memories stay visible to you until you delete them.',
     deleteNote:
-      'Deleting a memory does not delete the conversation it came from. Delete that in the chat.',
+      'After you delete a memory, the assistant no longer sees anything you wrote before that moment. You still see your conversations; delete them in the chat.',
   },
   categories: {
     health: 'Health',
@@ -138,6 +248,8 @@ const en = {
     signedInAs: 'Signed in as',
     country: 'Country, for help lines (optional)',
     noCountry: 'Prefer not to say',
+    style: 'Usual style',
+    styleText: 'How new conversations start.',
     companion: 'Active Companion',
     companionText:
       'Off by default. It asks you a short question at the times you choose. It does not monitor you, and silence never triggers anything.',
@@ -222,7 +334,14 @@ const fa: Messages = {
     privacy:
       'نام کاربری، گفت‌وگوها و خاطراتی که تأیید می‌کنید ذخیره می‌شوند. پیام‌ها برای مدل هوش مصنوعی که پاسخ را می‌نویسد فرستاده می‌شوند. در تنظیمات می‌توانید از همه‌چیز خروجی بگیرید یا حذفش کنید.',
   },
-  nav: { chat: 'گفت‌وگو', memory: 'حافظه', settings: 'تنظیمات', help: 'کمک فوری' },
+  nav: {
+    chat: 'گفت‌وگو',
+    progress: 'هدف‌ها',
+    privacy: 'حریم خصوصی',
+    memory: 'حافظه',
+    settings: 'تنظیمات',
+    help: 'کمک فوری',
+  },
   help: {
     title: 'کمک گرفتن از آدم‌ها',
     text: 'اگر در خطر هستید یا ممکن است به خودتان آسیب بزنید، همین حالا با اورژانس تماس بگیرید.',
@@ -236,6 +355,7 @@ const fa: Messages = {
     start: 'چه چیزی ذهنتان را مشغول کرده؟',
     placeholder: 'پیام بنویسید…',
     send: 'ارسال',
+    notOkay: 'حالم خوب نیست',
     you: 'شما',
     assistant: 'دستیار',
     writing: 'در حال نوشتن…',
@@ -253,6 +373,105 @@ const fa: Messages = {
     confirmDelete: 'این گفت‌وگو و همهٔ خاطراتی که از آن آمده حذف شوند؟',
     demo: 'حالت نمایشی: پاسخ‌ها مجموعه‌ای ثابت از پرسش‌ها هستند، نه مدل زبانی.',
     hosted: 'پاسخ‌ها را یک سرویس هوش مصنوعی بیرونی می‌نویسد که پیام‌های شما را دریافت می‌کند.',
+  },
+  welcome: {
+    title: 'خوش آمدید',
+    text: 'دو پرسش اختیاری، تا دستیار از اول به شکلی که برای شما مناسب است شروع کند. هر وقت بخواهید در تنظیمات عوضش کنید.',
+    reason: 'الان چه چیزی بیشتر به شما کمک می‌کند؟',
+    reasons: {
+      listener: 'کسی که گوش بدهد',
+      worry: 'مرتب کردن نگرانی‌هایم',
+      decision: 'گرفتن یک تصمیم',
+      self_understanding: 'بهتر شناختن خودم',
+      analyst: 'نگاه منطقی به موضوع',
+      general: 'هنوز نمی‌دانم',
+    },
+    more: 'انتخاب تکنیک‌ها (اختیاری)',
+    start: 'شروع',
+    skip: 'رد شدن',
+  },
+  progress: {
+    title: 'هدف‌ها و تمرین‌ها',
+    goals: 'هدف‌ها',
+    goalsText: 'کوچک هم خوب است. دستیار فقط هدفی را می‌بیند که خودتان با او در میان بگذارید.',
+    goal: 'هدف',
+    nextStep: 'قدم کوچک بعدی (اختیاری)',
+    share: 'دستیار هم ببیند',
+    shared: 'دستیار می‌بیند',
+    addGoal: 'افزودن هدف',
+    status: { open: 'باز', done: 'انجام شد', dropped: 'رها شد' },
+    setStatus: { open: 'باز کردن دوباره', done: 'انجام شد', dropped: 'رهایش می‌کنم' },
+    exercises: 'تمرین‌های نوشتاری',
+    exercisesText: 'کوتاه و خصوصی. فقط به هر چه می‌خواهید جواب بدهید؛ دستیار آن‌ها را نمی‌بیند.',
+    kinds: {
+      facts_and_guesses: {
+        name: 'واقعیت و حدس',
+        questions: {
+          situation: 'چه اتفاقی افتاد؟',
+          facts: 'چه چیزی را با اطمینان می‌دانید؟',
+          guesses: 'چه چیزی را فرض کرده‌اید؟',
+          other_explanation: 'چه توضیح دیگری ممکن است؟',
+        },
+      },
+      sort_the_worry: {
+        name: 'مرتب کردن یک نگرانی',
+        questions: {
+          worry: 'نگران چه چیزی هستید؟',
+          can_influence: 'روی کدام بخشش اثر دارید؟',
+          cannot_influence: 'روی کدام بخشش اثری ندارید؟',
+          next_step: 'یک قدم کوچک، یا اجازهٔ کنار گذاشتنش برای امروز',
+        },
+      },
+      weigh_a_decision: {
+        name: 'سنجیدن یک تصمیم',
+        questions: {
+          options: 'چه گزینه‌هایی دارید؟',
+          what_matters: 'اینجا چه چیزی برایتان مهم‌تر است؟',
+          can_be_undone: 'کدام گزینه بعداً قابل برگشت است؟',
+          next_step: 'برای قدم اول چه چیزی کافی است؟',
+        },
+      },
+    },
+    before: 'تنش پیش از تمرین، ۰ تا ۱۰ (اختیاری)',
+    after: 'تنش پس از تمرین، ۰ تا ۱۰ (اختیاری)',
+    report: '۳۰ روز گذشتهٔ شما',
+    reportText: 'فقط برای خودتان. این‌ها شمارش‌اند، نه نمره و نه تشخیص.',
+    numbers: {
+      messages: 'پیام‌هایی که نوشتید',
+      exercises: 'تمرین‌ها',
+      goals_done: 'هدف‌های انجام‌شده',
+      goals_open: 'هدف‌های باز',
+      tension: 'میانگین تنش، پیش ← پس',
+    },
+  },
+  privacy: {
+    title: 'حریم خصوصی',
+    draft: 'پیش‌نویس: این متن هنوز به تأیید وکیل نرسیده و سرویس نسخهٔ آزمایشی است.',
+    sections: [
+      {
+        title: 'چه چیزی ذخیره می‌شود',
+        body: 'نام کاربری، شکل محافظت‌شدهٔ رمز، زبان و کشور، گفت‌وگوها، هدف‌ها، تمرین‌ها، خاطرات تأییدشده و رضایت‌ها، تنظیمات همراه فعال، شناسهٔ تلگرام اگر وصلش کنید، و آمار استفاده بدون متن. نام واقعی، ایمیل یا شماره تلفن نمی‌خواهیم.',
+      },
+      {
+        title: 'محافظت',
+        body: 'نوشته‌های شما در پایگاه داده رمزنگاری می‌شوند. خود سرویس برای پاسخ دادن باید آن‌ها را بخواند؛ پس این رمزنگاری سرتاسری نیست.',
+      },
+      {
+        title: 'بررسی خودکار ایمنی',
+        body: 'نرم‌افزار پیام‌ها و پاسخ‌ها را برای نشانه‌های خطر بررسی می‌کند تا خطوط کمک را نشان دهد. ممکن است اشتباه کند یا چیزی را نبیند. فقط تعداد روزانه نگه داشته می‌شود، نه اینکه مربوط به چه کسی بوده. هیچ انسانی گفت‌وگوی شما را زیر نظر ندارد.',
+      },
+      {
+        title: 'مدت نگهداری و اختیار شما',
+        body: 'تا وقتی حذفش کنید. نسخه‌های پشتیبان حداکثر پس از ۳۰ روز پاک می‌شوند. در تنظیمات می‌توانید از همه‌چیز خروجی بگیرید، حذفش کنید یا حساب را غیرفعال کنید.',
+      },
+    ],
+    ai: 'پاسخ‌ها را چه کسی می‌نویسد',
+    aiDemo: 'یک متن ثابت روی همین سرور. هیچ مدل هوش مصنوعی پیام شما را دریافت نمی‌کند.',
+    aiOwn: 'مدلی که گردانندهٔ همین سرویس اجرا می‌کند. پیام‌ها به شرکت هوش مصنوعی بیرونی نمی‌روند.',
+    aiExternal: 'یک شرکت هوش مصنوعی بیرونی پیام‌های شما را دریافت می‌کند تا پاسخ را بنویسد.',
+    contact: 'مسئول سرویس',
+    noContact: 'گردانندهٔ سرویس هنوز راه تماس را وارد نکرده است.',
+    back: 'بازگشت',
   },
   roles: {
     listener: 'شنوندهٔ همدل',
@@ -297,7 +516,7 @@ const fa: Messages = {
     consentText:
       'با پس‌گرفتن رضایت، استفاده فوراً متوقف می‌شود. خاطرات تا وقتی حذفشان نکنید برای خودتان دیده می‌شوند.',
     deleteNote:
-      'حذف یک خاطره، گفت‌وگویی را که از آن آمده حذف نمی‌کند. آن را در بخش گفت‌وگو حذف کنید.',
+      'پس از حذف یک خاطره، دستیار دیگر هیچ‌یک از نوشته‌های پیش از آن لحظه را نمی‌بیند. گفت‌وگوها برای خودتان می‌مانند؛ آن‌ها را در بخش گفت‌وگو حذف کنید.',
   },
   categories: {
     health: 'سلامت',
@@ -312,6 +531,8 @@ const fa: Messages = {
     signedInAs: 'واردشده با نام',
     country: 'کشور، برای خطوط کمک (اختیاری)',
     noCountry: 'ترجیح می‌دهم نگویم',
+    style: 'شیوهٔ همیشگی',
+    styleText: 'گفت‌وگوهای تازه این‌طور شروع می‌شوند.',
     companion: 'همراه فعال',
     companionText:
       'در حالت عادی خاموش است. در زمان‌هایی که انتخاب کنید یک پرسش کوتاه می‌پرسد. شما را زیر نظر نمی‌گیرد و سکوت شما هیچ واکنشی ایجاد نمی‌کند.',

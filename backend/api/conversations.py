@@ -6,11 +6,15 @@ from uuid import UUID
 
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import StreamingResponse
-from pydantic import BaseModel, ConfigDict, StringConstraints
+from pydantic import BaseModel, BeforeValidator, ConfigDict, StringConstraints
 from sqlalchemy import delete, select
 
 from backend.api.dependencies import AccountDep, LimiterDep, ServicesDep
-from backend.infrastructure.persistence.conversations import add_message, find_conversation
+from backend.infrastructure.persistence.conversations import (
+    add_message,
+    find_conversation,
+    new_conversation,
+)
 from backend.infrastructure.persistence.models import Conversation, Message
 from backend.modules.ai import LimitReachedError, ProviderError
 from backend.modules.behavior import Role, Technique
@@ -28,15 +32,17 @@ Content = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, 
 
 
 class ConversationIn(BaseModel):
-    role: Role = Role.LISTENER
-    techniques: list[Technique] = []
+    """Whatever is left out comes from the user's defaults, or stays as it is."""
+
+    role: Role | None = None
+    techniques: list[Technique] | None = None
 
 
 class ConversationOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     id: UUID
-    title: str
+    title: Annotated[str, BeforeValidator(lambda title: title or "")]
     role: Role
     techniques: list[Technique]
     updated_at: datetime
@@ -87,16 +93,12 @@ async def create_conversation(
 ) -> ConversationOut:
     limiter.check(f"conversations:{account_id}", limit=60, seconds=3600)
     async with services.database.account(account_id) as session:
-        conversation = Conversation(
-            account_id=account_id, role=body.role, techniques=_unique(body.techniques)
-        )
-        session.add(conversation)
-        await session.flush()
-        await session.refresh(conversation)
+        techniques = None if body.techniques is None else unique(body.techniques)
+        conversation = await new_conversation(session, account_id, body.role, techniques)
         return ConversationOut.model_validate(conversation)
 
 
-def _unique(techniques: Sequence[Technique]) -> list[str]:
+def unique(techniques: Sequence[Technique]) -> list[str]:
     return [t.value for t in dict.fromkeys(techniques)]
 
 
@@ -128,8 +130,10 @@ async def update_conversation(
         conversation = await find_conversation(session, account_id, conversation_id, lock=True)
         if conversation is None:
             raise _not_found()
-        conversation.role = body.role
-        conversation.techniques = _unique(body.techniques)
+        if body.role is not None:
+            conversation.role = body.role
+        if body.techniques is not None:
+            conversation.techniques = unique(body.techniques)
         return ConversationOut.model_validate(conversation)
 
 
@@ -159,6 +163,7 @@ async def send_message(
     """Store the message, then stream the reply as server-sent events.
 
     Events: accepted {id}, safety {tier, resources}, delta {text}, saved {id}, error {code}.
+    The reply is checked before it is sent, so today it arrives as one delta.
     """
     limiter.check(f"messages:{account_id}", limit=20, seconds=60)
     async with services.database.account(account_id) as session:

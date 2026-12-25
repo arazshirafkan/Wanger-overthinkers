@@ -76,10 +76,12 @@ jobs:
           persist-credentials: false
       - name: Follow the README on a clean machine
         run: |
-          cp .env.example .env
-          docker compose -f infrastructure/compose.yaml --profile app up --build --detach
+          make env
+          docker compose --env-file .env -f infrastructure/compose.yaml --profile app up --build --detach
           curl --silent --fail --retry 30 --retry-delay 2 --retry-all-errors http://localhost:8000/health/ready
           curl --silent --fail http://localhost:8000/ | grep "Wanger Overthinkers"
+      - name: Production setup, including a backup and restore
+        run: infrastructure/test-production.sh
       - name: Show logs
         if: failure()
-        run: docker compose -f infrastructure/compose.yaml --profile app logs
+        run: docker compose --env-file .env -f infrastructure/compose.yaml --profile app logs

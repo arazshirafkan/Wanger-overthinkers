@@ -4,6 +4,7 @@ import asyncio
 import math
 from collections.abc import AsyncIterator, Sequence
 from dataclasses import dataclass, field
+from enum import StrEnum
 from typing import Literal, Protocol
 from uuid import UUID
 
@@ -44,6 +45,12 @@ class Pricing:
         return math.ceil(usage.input_tokens * self.input + usage.output_tokens * self.output)
 
 
+class Purpose(StrEnum):
+    REPLY = "reply"
+    SCREENING = "screening"
+    SUGGESTION = "suggestion"
+
+
 class ProviderError(Exception):
     """The provider failed. Never carries request or response content."""
 
@@ -56,7 +63,7 @@ class AiProvider(Protocol):
     capabilities: Capabilities
 
     def stream(
-        self, messages: Sequence[ChatMessage], max_output_tokens: int
+        self, messages: Sequence[ChatMessage], max_output_tokens: int, temperature: float
     ) -> AsyncIterator[TextDelta | Usage]:
         """Yield text, and usage once if the provider reports it."""
         ...
@@ -64,12 +71,25 @@ class AiProvider(Protocol):
 
 class UsageLedger(Protocol):
     async def reserve(
-        self, account_id: UUID, capabilities: Capabilities, worst_case: Usage, cost: int
+        self,
+        account_id: UUID,
+        purpose: Purpose,
+        capabilities: Capabilities,
+        worst_case: Usage,
+        cost: int,
     ) -> UUID:
-        """Atomically check every limit and record the worst case, or raise LimitReachedError."""
+        """Atomically check every limit and record the worst case, or raise LimitReachedError.
+
+        The daily limit applies to replies and suggestions; screening must not use it up.
+        """
         ...
 
     async def settle(self, reservation_id: UUID, usage: Usage, cost: int) -> None: ...
+
+
+# Low on purpose. At the usual default of 1, a small model answered rudely in Persian and
+# confirmed a user's assumption as fact.
+REPLY_TEMPERATURE = 0.3
 
 
 def estimate_tokens(text: str) -> int:
@@ -91,15 +111,27 @@ class AiGateway:
     def capabilities(self) -> Capabilities:
         return self.provider.capabilities
 
-    async def stream(self, account_id: UUID, messages: Sequence[ChatMessage]) -> AsyncIterator[str]:
+    async def stream(
+        self,
+        account_id: UUID,
+        messages: Sequence[ChatMessage],
+        purpose: Purpose = Purpose.REPLY,
+        max_output_tokens: int | None = None,
+        temperature: float = REPLY_TEMPERATURE,
+    ) -> AsyncIterator[str]:
+        max_output = max_output_tokens or self.max_output_tokens
         input_bound = sum(estimate_tokens(m.content) + 16 for m in messages)
         # Every attempt may be billed, so reserve for all of them.
         worst_case = Usage(
             input_bound * self.first_token_attempts,
-            self.max_output_tokens * self.first_token_attempts,
+            max_output * self.first_token_attempts,
         )
         reservation = await self.ledger.reserve(
-            account_id, self.capabilities, worst_case, self.pricing.cost_micro_usd(worst_case)
+            account_id,
+            purpose,
+            self.capabilities,
+            worst_case,
+            self.pricing.cost_micro_usd(worst_case),
         )
         # Until settled, the worst case stays on the books. That is deliberate: after a
         # timeout or a disconnect, we do not know what the provider will bill.
@@ -109,7 +141,7 @@ class AiGateway:
             output_tokens = 0
             try:
                 async with asyncio.timeout(self.timeout_seconds):
-                    async for event in self.provider.stream(messages, self.max_output_tokens):
+                    async for event in self.provider.stream(messages, max_output, temperature):
                         if isinstance(event, Usage):
                             usage = event
                             continue
@@ -128,3 +160,10 @@ class AiGateway:
                 usage = usage or Usage(input_bound, output_tokens)
                 await self.ledger.settle(reservation, usage, self.pricing.cost_micro_usd(usage))
             return
+
+    async def classify(self, account_id: UUID, messages: Sequence[ChatMessage]) -> str:
+        """A one-word answer, for safety decisions."""
+        parts = self.stream(
+            account_id, messages, Purpose.SCREENING, max_output_tokens=8, temperature=0
+        )
+        return "".join([part async for part in parts])

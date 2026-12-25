@@ -98,6 +98,9 @@ def test_deleting_an_account_leaves_no_rows_behind(
         }
         user.call("POST", "/memories", 201, memory)
         user.call("POST", "/account/telegram")
+        user.call("POST", "/goals", 201, {"title": "x"})
+        exercise = {"kind": "sort_the_worry", "answers": {"worry": "x"}}
+        user.call("POST", "/exercises", 201, exercise)
         companion = user.call("GET", "/companion")
         user.call("PUT", "/companion", 204, companion | {"enabled": True})
 
@@ -112,7 +115,7 @@ def test_deleting_an_account_leaves_no_rows_behind(
                 assert len(owners) == expected, table.name
                 assert (None in owners) == (table.name == "ai_usage")
         deleted = set(connection.scalars(select(DeletionTombstone.table_name)))
-    assert deleted == {"accounts", "conversations", "messages", "memories"}
+    assert deleted == {"accounts", "conversations", "messages", "goals", "exercises", "memories"}
 
 
 def test_export_contains_the_data_but_no_secrets(alice: User) -> None:

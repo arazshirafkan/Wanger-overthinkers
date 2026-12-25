@@ -1,8 +1,10 @@
-# For one machine. The password is not a secret: every port is bound to this machine only.
-#   (default)      PostgreSQL for development
-#   --profile app  the web application and API
+# For one machine. Use it through `make`, or pass `--env-file .env`.
+# The default passwords are no secret: every port is bound to this machine only.
+#   (default)           PostgreSQL for development
+#   --profile app       the web application and API
 #   --profile telegram  the Telegram bot (needs TELEGRAM_BOT_TOKEN)
-#   --profile ai   a free, self-hosted language model server
+#   --profile ai        a free, self-hosted language model server
+# For a public server, add compose.production.yaml.
 name: wanger-overthinkers
 
 x-app: &app
@@ -10,11 +12,14 @@ x-app: &app
   build:
     context: ..
     dockerfile: infrastructure/Dockerfile
-  env_file: [{ path: ../.env, required: false }]
-  environment:
-    DATABASE_URL: postgresql://wanger:local-only@database:5432/wanger
+  env_file: [../.env]
+  environment: &app-environment
+    # The app cannot change the schema or bypass row-level security.
+    DATABASE_URL: postgresql://wanger_runtime:${APP_DATABASE_PASSWORD:-local-only}@database:5432/wanger
+    # Overrides .env: running processes do not need the owner's password.
+    MIGRATION_DATABASE_URL: ""
   depends_on:
-    database: { condition: service_healthy }
+    prepare: { condition: service_completed_successfully }
   restart: unless-stopped
 
 services:
@@ -22,16 +27,30 @@ services:
     image: postgres:17
     environment:
       POSTGRES_USER: wanger
-      POSTGRES_PASSWORD: local-only
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-local-only}
       POSTGRES_DB: wanger
     ports: ["127.0.0.1:5432:5432"]
     volumes:
       - database:/var/lib/postgresql/data
       - ./create-test-databases.sql:/docker-entrypoint-initdb.d/create-test-databases.sql:ro
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U wanger -d wanger"]
+      # Over TCP: during first start, PostgreSQL answers on the socket only.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U wanger -d wanger"]
       interval: 2s
       retries: 30
+    restart: unless-stopped
+
+  # Runs once per start: brings the schema up to date and creates the restricted user.
+  prepare:
+    <<: *app
+    profiles: [app, telegram]
+    command: ["sh", "-c", "alembic upgrade head && python -m backend.maintenance runtime-user"]
+    environment:
+      <<: *app-environment
+      MIGRATION_DATABASE_URL: postgresql://wanger:${POSTGRES_PASSWORD:-local-only}@database:5432/wanger
+    depends_on:
+      database: { condition: service_healthy }
+    restart: "no"
 
   app:
     <<: *app
@@ -48,6 +67,7 @@ services:
     profiles: [ai]
     ports: ["127.0.0.1:11434:11434"]
     volumes: [models:/root/.ollama]
+    restart: unless-stopped
 
 volumes:
   database:

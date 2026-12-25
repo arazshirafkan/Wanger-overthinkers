@@ -20,13 +20,13 @@ Auth behind replaceable identity adapter, authorization, web chat, Telegram link
 Memory provenance, explicit sensitive-data consent, correction/export/deletion, personalities and techniques. **Exit:** lifecycle and cross-user isolation tests pass. **Status: done.**
 
 ## M4 — Safety and Active Companion
-Risk workflows, localized resources, specialist review, safety evaluation, opt-in scheduling and revocable connector permissions. **Exit:** documented safety/privacy/security approval before beta. **Status: code done, exit NOT met.** No qualified specialist has reviewed the safety workflow, and nobody independent has reviewed privacy or security. There are no connectors other than Telegram.
+Risk workflows, localized resources, specialist review, safety evaluation, opt-in scheduling and revocable connector permissions. **Exit:** documented safety/privacy/security approval before beta. **Status: code done, exit NOT met.** The [three independent reviews](../safety/review-checklist.md) are missing: safety, privacy, security. The app refuses open sign-up in production until they are recorded. There are no connectors other than Telegram.
 
 ## M5 — Closed beta
-Limited adult test group, synthetic or explicitly consented data, monitor quality/safety/cost/reliability, fix critical issues. **Status: blocked by M4.** Ready for it: invite-only sign-up, reply ratings, and aggregate statistics.
+Limited adult test group, synthetic or explicitly consented data, monitor quality/safety/cost/reliability, fix critical issues. **Status: blocked by M4.** Ready for it: invite-only sign-up, reply ratings, aggregate statistics, goals, exercises and the personal report. **A server and testers are still needed.**
 
 ## M6 — Public limited release
-Terms/privacy notices, support and incident processes, spend limits, abuse prevention, monitoring. Essential safety resources remain free. **Status: blocked by M5.** Ready for it: spend and rate limits, backup and incident procedures, drafts of the terms and privacy notice (need a lawyer).
+Terms/privacy notices, support and incident processes, spend limits, abuse prevention, monitoring. Essential safety resources remain free. **Status: blocked by M5.** Ready for it: spend and rate limits, HTTPS, daily backups, a restore drill in CI, alerts, incident procedures, drafts of the terms and privacy notice (need a lawyer).
 
 ## M7 — Expansion
 Mobile/desktop, Wanger shared services, integrations, developer API/SDK, self-hosted models and hybrid infrastructure when justified. **Status: not started**, except support for self-hosted models. Nothing here is justified before real users exist.

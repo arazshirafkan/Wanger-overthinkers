@@ -19,7 +19,7 @@ from backend.infrastructure.persistence.memories import (
     texts_for_suggestions,
 )
 from backend.infrastructure.persistence.models import Memory, Message, Profile
-from backend.modules.ai import LimitReachedError, ProviderError
+from backend.modules.ai import LimitReachedError, ProviderError, Purpose
 from backend.modules.memory import (
     MAX_MEMORY_LENGTH,
     Confidence,
@@ -237,7 +237,7 @@ async def suggest_memories(
         parts = [
             part
             async for part in services.gateway.stream(
-                account_id, suggestion_messages(texts, locale)
+                account_id, suggestion_messages(texts, locale), Purpose.SUGGESTION
             )
         ]
     except LimitReachedError:

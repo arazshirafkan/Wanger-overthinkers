@@ -1,12 +1,14 @@
 import { useContext, useState } from 'react'
 import { ApiError, api } from './api.ts'
 import { LocaleContext, useMessages } from './i18n.ts'
-import { onSubmit, useAction } from './helpers.ts'
-import { Check, ErrorNote, Field } from './ui.tsx'
+import { guessCountry, onSubmit, useAction } from './helpers.ts'
+import { Check, CountrySelect, ErrorNote, Field } from './ui.tsx'
 
 type Mode = 'signIn' | 'signUp' | 'recover'
 
-export function Auth({ onSignedIn }: { onSignedIn: () => void }) {
+type Props = { onSignedIn: () => void; onPrivacy: () => void }
+
+export function Auth({ onSignedIn, onPrivacy }: Props) {
   const messages = useMessages()
   const text = messages.auth
   const locale = useContext(LocaleContext)
@@ -15,6 +17,9 @@ export function Auth({ onSignedIn }: { onSignedIn: () => void }) {
   const [password, setPassword] = useState('')
   const [invite, setInvite] = useState('')
   const [oldCode, setOldCode] = useState('')
+  const [country, setCountry] = useState(() =>
+    guessCountry(Intl.DateTimeFormat().resolvedOptions().timeZone),
+  )
   const [isAdult, setIsAdult] = useState(false)
   const [newCode, setNewCode] = useState<string>()
   const [isDeactivated, setIsDeactivated] = useState(false)
@@ -44,6 +49,7 @@ export function Auth({ onSignedIn }: { onSignedIn: () => void }) {
               username,
               password,
               locale,
+              country: country || null,
               is_adult: isAdult,
               invite_code: invite || null,
             })
@@ -118,8 +124,19 @@ export function Auth({ onSignedIn }: { onSignedIn: () => void }) {
               required={false}
               dir="ltr"
             />
+            <CountrySelect
+              label={messages.settings.country}
+              none={messages.settings.noCountry}
+              value={country}
+              onChange={setCountry}
+            />
             <Check label={text.adult} checked={isAdult} onChange={setIsAdult} required />
-            <p className="muted">{text.privacy}</p>
+            <p className="muted">
+              {text.privacy}{' '}
+              <button type="button" className="link" onClick={onPrivacy}>
+                {messages.privacy.title}
+              </button>
+            </p>
           </>
         )}
         {isDeactivated && <p role="status">{text.deactivated}</p>}

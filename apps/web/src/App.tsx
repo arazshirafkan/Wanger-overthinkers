@@ -4,11 +4,14 @@ import { Auth } from './Auth.tsx'
 import { Chat } from './Chat.tsx'
 import { LocaleContext, locales, pickLocale } from './i18n.ts'
 import { MemoryPage } from './MemoryPage.tsx'
+import { Privacy } from './Privacy.tsx'
+import { Progress } from './Progress.tsx'
 import { Settings } from './Settings.tsx'
+import { Welcome } from './Welcome.tsx'
 import { errorText } from './helpers.ts'
 import { ErrorNote, HelpPanel, LocaleSelect } from './ui.tsx'
 
-type Page = 'chat' | 'memory' | 'settings'
+type Page = 'chat' | 'progress' | 'memory' | 'settings' | 'privacy'
 
 export function App() {
   const [locale, setLocale] = useState(() => pickLocale(navigator.languages))
@@ -51,9 +54,9 @@ export function App() {
         <span className="brand" dir="ltr">
           Wanger Overthinkers
         </span>
-        {account && (
+        {account?.onboarded && (
           <nav className="row">
-            {(['chat', 'memory', 'settings'] as const).map((name) => (
+            {(['chat', 'progress', 'memory', 'settings'] as const).map((name) => (
               <button
                 key={name}
                 type="button"
@@ -88,11 +91,12 @@ export function App() {
       {account === undefined && failure === undefined && (
         <p className="narrow">{messages.loading}</p>
       )}
-      {account === null && (
+      {page === 'privacy' && <Privacy onClose={() => setPage('chat')} />}
+      {account === null && page !== 'privacy' && (
         <main className="narrow">
           <h1>{messages.tagline}</h1>
           <p>{messages.intro}</p>
-          <Auth onSignedIn={() => void loadAccount()} />
+          <Auth onSignedIn={() => void loadAccount()} onPrivacy={() => setPage('privacy')} />
           <ul>
             {messages.promises.map((promise) => (
               <li key={promise}>{promise}</li>
@@ -101,10 +105,19 @@ export function App() {
           <p className="muted">{messages.notEmergency}</p>
         </main>
       )}
-      {account && page === 'chat' && <Chat account={account} />}
+      {account && !account.onboarded && page !== 'privacy' && (
+        <Welcome initial={account.default_style} onDone={loadAccount} />
+      )}
+      {account?.onboarded && page === 'chat' && <Chat account={account} />}
+      {account?.onboarded && page === 'progress' && <Progress />}
       {account && page === 'memory' && <MemoryPage />}
       {account && page === 'settings' && (
-        <Settings account={account} onChanged={loadAccount} onSignedOut={signedOut} />
+        <Settings
+          account={account}
+          onChanged={loadAccount}
+          onSignedOut={signedOut}
+          onPrivacy={() => setPage('privacy')}
+        />
       )}
     </LocaleContext>
   )

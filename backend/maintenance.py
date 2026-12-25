@@ -1,5 +1,6 @@
 """Operator commands. They show metadata only, never private content.
 
+python -m backend.maintenance runtime-user
 python -m backend.maintenance stats
 python -m backend.maintenance export-tombstones > tombstones.json
 python -m backend.maintenance after-restore tombstones.json
@@ -12,7 +13,17 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from uuid import UUID
 
-from sqlalchemy import Connection, create_engine, delete, func, insert, literal, select
+from sqlalchemy import (
+    Connection,
+    create_engine,
+    delete,
+    func,
+    insert,
+    literal,
+    make_url,
+    select,
+    text,
+)
 
 from backend.core.config import Settings
 from backend.infrastructure.persistence.models import (
@@ -28,6 +39,37 @@ from backend.infrastructure.persistence.models import (
     RiskCount,
     TelegramLinkCode,
 )
+
+
+def create_runtime_user(connection: Connection, url: str) -> None:
+    """Create or update the login that the app uses: no ownership, only the `wanger_app` role."""
+    login = make_url(url)
+    if not login.username or not login.password:
+        raise SystemExit("DATABASE_URL needs a user name and a password")
+    if login.username == connection.scalar(text("SELECT session_user")):
+        raise SystemExit("DATABASE_URL and MIGRATION_DATABASE_URL must use different users")
+    exists = connection.scalar(
+        text("SELECT 1 FROM pg_roles WHERE rolname = :name"), {"name": login.username}
+    )
+    # DDL takes no parameters, so PostgreSQL itself quotes the values.
+    statement = connection.scalar(
+        text(
+            "SELECT format('%s ROLE %I LOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE"
+            " NOINHERIT PASSWORD %L', CAST(:verb AS text), CAST(:name AS text),"
+            " CAST(:password AS text))"
+        ),
+        {
+            "verb": "ALTER" if exists else "CREATE",
+            "name": login.username,
+            "password": login.password,
+        },
+    )
+    connection.exec_driver_sql(str(statement).replace("%", "%%"))
+    grant = connection.scalar(
+        text("SELECT format('GRANT wanger_app TO %I', CAST(:name AS text))"),
+        {"name": login.username},
+    )
+    connection.exec_driver_sql(str(grant).replace("%", "%%"))
 
 
 def stats(connection: Connection) -> dict[str, object]:
@@ -51,7 +93,9 @@ def stats(connection: Connection) -> dict[str, object]:
         "messages_30_days": count(Message.created_at >= month, of=Message),
         "rated_helpful": count(Message.rating == 1, of=Message),
         "rated_unhelpful": count(Message.rating == -1, of=Message),
-        "ai_replies_30_days": count(AiUsage.created_at >= month, of=AiUsage),
+        "ai_replies_30_days": count(
+            AiUsage.created_at >= month, AiUsage.purpose == "reply", of=AiUsage
+        ),
         "ai_unfinished_30_days": count(
             AiUsage.created_at >= month, AiUsage.settled.is_(False), of=AiUsage
         ),
@@ -90,14 +134,18 @@ def after_restore(connection: Connection, tombstones: list[dict[str, str]]) -> N
 def main() -> None:
     parser = argparse.ArgumentParser(prog="python -m backend.maintenance")
     commands = parser.add_subparsers(dest="command", required=True)
+    commands.add_parser("runtime-user")
     commands.add_parser("stats")
     commands.add_parser("export-tombstones")
     commands.add_parser("after-restore").add_argument("file", type=Path)
     arguments = parser.parse_args()
 
-    engine = create_engine(Settings().database_url.get_secret_value(), hide_parameters=True)
+    settings = Settings()
+    engine = create_engine(settings.owner_database_url, hide_parameters=True)
     with engine.begin() as connection:
-        if arguments.command == "after-restore":
+        if arguments.command == "runtime-user":
+            create_runtime_user(connection, settings.database_url.get_secret_value())
+        elif arguments.command == "after-restore":
             after_restore(connection, json.loads(arguments.file.read_text()))
         else:
             result = stats if arguments.command == "stats" else export_tombstones

@@ -1,21 +1,22 @@
 import { useContext, useEffect, useState } from 'react'
 import { api, type Account, type Companion } from './api.ts'
 import { LocaleContext, useMessages, type Locale } from './i18n.ts'
-import { countryName, onSubmit, useAction } from './helpers.ts'
-import { Check, ErrorNote, Field, LocaleSelect } from './ui.tsx'
+import { onSubmit, useAction } from './helpers.ts'
+import { StyleFields } from './StyleFields.tsx'
+import { Check, CountrySelect, ErrorNote, Field, LocaleSelect } from './ui.tsx'
 
-type Props = { account: Account; onChanged: () => Promise<void>; onSignedOut: () => void }
+type Props = {
+  account: Account
+  onChanged: () => Promise<void>
+  onSignedOut: () => void
+  onPrivacy: () => void
+}
 
-export function Settings({ account, onChanged, onSignedOut }: Props) {
+export function Settings({ account, onChanged, onSignedOut, onPrivacy }: Props) {
   const messages = useMessages()
   const text = messages.settings
   const locale = useContext(LocaleContext)
-  const [countries, setCountries] = useState<string[]>([])
   const { error, run } = useAction()
-
-  useEffect(() => {
-    api<string[]>('GET', '/countries').then(setCountries, () => {})
-  }, [])
 
   function saveProfile(next: { locale: Locale; country: string | null }) {
     void run(async () => {
@@ -32,26 +33,33 @@ export function Settings({ account, onChanged, onSignedOut }: Props) {
       </p>
       {error && <ErrorNote>{error}</ErrorNote>}
       <LocaleSelect onChange={(next) => saveProfile({ locale: next, country: account.country })} />
-      <label className="inline">
-        {text.country}
-        <select
-          value={account.country ?? ''}
-          onChange={(event) => saveProfile({ locale, country: event.target.value || null })}
-        >
-          <option value="">{text.noCountry}</option>
-          {countries.map((code) => (
-            <option key={code} value={code}>
-              {countryName(locale, code)}
-            </option>
-          ))}
-        </select>
-      </label>
+      <CountrySelect
+        label={text.country}
+        none={text.noCountry}
+        value={account.country ?? ''}
+        onChange={(country) => saveProfile({ locale, country: country || null })}
+      />
+
+      <h2>{text.style}</h2>
+      <p>{text.styleText}</p>
+      <StyleFields
+        style={account.default_style}
+        onChange={(style) =>
+          void run(async () => {
+            await api('PUT', '/account/style', style)
+            await onChanged()
+          })
+        }
+      />
 
       <CompanionSettings telegramLinked={account.telegram_linked} />
       <TelegramSettings account={account} onChanged={onChanged} />
 
       <h2>{text.data}</h2>
       <div className="row">
+        <button type="button" onClick={onPrivacy}>
+          {messages.privacy.title}
+        </button>
         <a className="button" href="/api/account/export" download>
           {text.exportJson}
         </a>

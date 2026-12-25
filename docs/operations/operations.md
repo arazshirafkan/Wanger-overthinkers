@@ -2,32 +2,44 @@
 
 **Status:** Written for one machine. Commands assume the Compose file; practise them on synthetic data first.
 
-## Before exposing it beyond your own computer
-- [ ] The roadmap gates for M4 are met.
-- [ ] `APP_ENV=production` behind HTTPS. Cookies then require it.
-- [ ] `SIGNUP_MODE=invite` for a closed beta.
-- [ ] A database password of your own, and disk encryption on the host.
-- [ ] Uvicorn's `--forwarded-allow-ips` set to your reverse proxy.
-- [ ] Exactly one API process and one Telegram process.
+## Put it on a public server
+You need a small Linux server with Docker, and a domain name that points to it. The software is free; the server and domain may not be. A real language model needs about 12 GB of free memory; the demo needs under 1 GB.
+
+- [ ] Reviews signed in the [checklist](../safety/review-checklist.md). Without them, use invited testers with invented content only.
+- [ ] Disk encryption on, and only ports 22, 80 and 443 open.
+- [ ] `make env`, then set in `.env`: `DOMAIN`, `POSTGRES_PASSWORD`, `APP_DATABASE_PASSWORD`, `OPERATOR_CONTACT`, `SIGNUP_MODE=invite`, `SIGNUP_INVITE_CODE`. For alerts also `TELEGRAM_BOT_TOKEN` and `OPERATOR_TELEGRAM_ID`; send your bot a message first.
+- [ ] Store a copy of `DATA_ENCRYPTION_KEY` somewhere other than the server and the backups. **If it is lost, all conversations are lost.**
+
+```sh
+C="docker compose --env-file .env -f infrastructure/compose.yaml -f infrastructure/compose.production.yaml"
+$C --profile app --profile telegram --profile monitor up --build --detach
+```
+
+This adds HTTPS certificates (Caddy), a daily backup, and Telegram alerts when the service stops answering or backups stop. PostgreSQL's password is set at its first start only; change it later with `ALTER ROLE`.
+
+The monitor runs on the same machine, so it cannot report that the machine itself is down. Point any free external uptime service at `https://DOMAIN/health/ready`; it reveals nothing private.
+
+Run exactly one API process and one Telegram process: rate limits live in their memory.
+
+CI runs `infrastructure/test-production.sh` on every push: it starts this setup with a local certificate, makes a backup, destroys the database and restores it.
 
 ## Numbers
-`uv run python -m backend.maintenance stats` prints totals only: accounts, messages, ratings, AI use, cost, screening counts.
+`$C run --rm prepare python -m backend.maintenance stats` prints totals only: accounts, messages, ratings, AI use, cost, screening counts.
 
 ## Backup
-```sh
-C="docker compose -f infrastructure/compose.yaml"
-$C exec -T database pg_dump -U wanger --format=custom wanger | age --recipient YOUR_KEY > backup.age
-uv run python -m backend.maintenance export-tombstones > tombstones.json
-```
-Export tombstones often and store them **apart from** the backups: they list what must stay deleted, by ID only. Delete backups after 30 days.
+Files appear in `backups/` once a day and are deleted after 30 days. Texts inside are encrypted; usernames and dates are not. **Copy them to another place yourself, automatically**, for example with `rsync`; a backup on the same disk does not survive the disk. `tombstones.json` lists the IDs of deleted rows: always keep the newest one.
 
 ## Restore
-1. Stop the API and the bot.
-2. Export the tombstones from the damaged database if it is still readable; otherwise use the newest export.
-3. Restore into an empty database: `age --decrypt --identity KEY backup.age | $C exec -T database pg_restore -U wanger --dbname=wanger`
-4. `uv run alembic upgrade head`
-5. `uv run python -m backend.maintenance after-restore tombstones.json`. This deletes the rows again, ends all sessions, unlinks Telegram, and pauses sensitive memories until each person confirms them.
-6. Start the service. Tell users what was lost.
+1. `$C --profile app --profile telegram --profile monitor down`, and keep the newest `tombstones.json`. If the damaged database is still readable, make a last one: `$C run --rm backup once`.
+2. Move the old volume away (or delete it with `docker volume rm wanger-overthinkers_database`), then `$C up --detach --wait database`.
+3. Restore:
+```sh
+$C exec -T database psql -U wanger wanger -c "CREATE ROLE wanger_app NOLOGIN"
+$C exec -T database pg_restore -U wanger --exit-on-error --dbname=wanger < backups/FILE.dump
+$C run --rm -T prepare sh -c "alembic upgrade head && python -m backend.maintenance after-restore /dev/stdin" < backups/tombstones.json
+```
+The last command deletes again what users had deleted, ends all sessions, unlinks Telegram, and pauses sensitive memories until each person confirms them.
+4. Start everything again. Tell users what was lost.
 
 ## Incident
 1. **Contain:** stop the affected process. To end every session, delete all rows from `sessions`. Revoke a leaked bot token with @BotFather; rotate other keys at their source.

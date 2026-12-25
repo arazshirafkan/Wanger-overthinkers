@@ -10,6 +10,7 @@
 - [Privacy and data governance](privacy/data-governance.md)
 - [Data-flow map](privacy/data-flow-map.md)
 - [Safety workflow](safety/safety-workflow.md)
+- [Checklist for the independent reviews](safety/review-checklist.md)
 - [Operations](operations/operations.md)
 - [Privacy notice](legal/privacy-notice.md) and [terms](legal/terms.md) (drafts)
 - [Delivery roadmap](roadmap/roadmap.md)

@@ -7,10 +7,6 @@ import httpx2
 
 from backend.modules.ai import Capabilities, ChatMessage, ProviderError, TextDelta, Usage
 
-# Low on purpose. At the usual default of 1, a small model answered rudely in Persian and
-# confirmed a user's assumption as fact.
-TEMPERATURE = 0.3
-
 
 class OpenAiCompatibleProvider:
     def __init__(
@@ -20,22 +16,26 @@ class OpenAiCompatibleProvider:
         base_url: str,
         model: str,
         api_key: str | None,
+        reasoning_effort: str | None = None,
     ) -> None:
         self.capabilities = Capabilities("openai_compatible", model, is_language_model=True)
         self._client = client
+        # Not every server knows this parameter, so it is sent only when configured.
+        self._extra = {"reasoning_effort": reasoning_effort} if reasoning_effort else {}
         self._url = f"{base_url.rstrip('/')}/chat/completions"
         self._headers = {"Authorization": f"Bearer {api_key}"} if api_key else {}
 
     async def stream(
-        self, messages: Sequence[ChatMessage], max_output_tokens: int
+        self, messages: Sequence[ChatMessage], max_output_tokens: int, temperature: float
     ) -> AsyncIterator[TextDelta | Usage]:
         body = {
             "model": self.capabilities.model,
             "messages": [{"role": m.role, "content": m.content} for m in messages],
             "max_tokens": max_output_tokens,
-            "temperature": TEMPERATURE,
+            "temperature": temperature,
             "stream": True,
             "stream_options": {"include_usage": True},
+            **self._extra,
         }
         finished = False
         try:

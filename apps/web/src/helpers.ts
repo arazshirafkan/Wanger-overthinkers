@@ -35,6 +35,22 @@ export function onSubmit(action: () => void) {
   }
 }
 
+/** A guess from the device's time zone. The user sees it and can change it. */
+export function guessCountry(timeZone: string): string {
+  const known: Record<string, string> = {
+    'Asia/Tehran': 'IR',
+    'Europe/London': 'GB',
+    'Europe/Dublin': 'IE',
+    'Europe/Berlin': 'DE',
+    'America/New_York': 'US',
+    'America/Chicago': 'US',
+    'America/Denver': 'US',
+    'America/Phoenix': 'US',
+    'America/Los_Angeles': 'US',
+  }
+  return known[timeZone] ?? ''
+}
+
 export function countryName(locale: string, code: string): string {
   return new Intl.DisplayNames([locale], { type: 'region' }).of(code) ?? code
 }

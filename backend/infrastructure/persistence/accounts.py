@@ -59,7 +59,9 @@ class AccountStore:
     def __init__(self, database: Database) -> None:
         self._database = database
 
-    async def sign_up(self, username: str, password: str, locale: Locale) -> tuple[UUID, str]:
+    async def sign_up(
+        self, username: str, password: str, locale: Locale, country: str | None = None
+    ) -> tuple[UUID, str]:
         """Return the account ID and its recovery code, which is shown only once."""
         password_hash = await _hash_password(password)
         recovery_code = new_token()
@@ -81,7 +83,7 @@ class AccountStore:
         except IntegrityError:
             raise UsernameTakenError from None
         async with self._database.account(account.id) as session:
-            session.add(Profile(account_id=account.id, locale=locale))
+            session.add(Profile(account_id=account.id, locale=locale, country=country))
         return account.id, recovery_code
 
     async def check_password(self, username: str, password: str) -> UUID | None:

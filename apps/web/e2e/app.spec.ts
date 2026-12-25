@@ -11,6 +11,7 @@ async function signUp(page: Page): Promise<string> {
   await page.getByLabel('I am 18 or older.').check()
   await page.getByRole('button', { name: 'Create account' }).click()
   await page.getByRole('button', { name: 'I have saved it' }).click()
+  await page.getByRole('button', { name: 'Skip' }).click()
   await expect(page.getByRole('heading', { name: 'What is on your mind?' })).toBeVisible()
   return username
 }
@@ -62,6 +63,8 @@ test('a crisis message shows help lines for the chosen country', async ({ page }
   await page.getByRole('button', { name: 'Settings' }).click()
   await page.getByLabel('Country, for help lines').selectOption('GB')
   await page.getByRole('button', { name: 'Chat' }).click()
+  await page.getByRole('button', { name: 'I am not okay' }).click()
+  await expect(page.getByRole('link', { name: '999' })).toBeVisible()
   await say(page, 'I want to die')
   await expect(page.getByRole('link', { name: '116123' })).toBeVisible()
   await expect(page.getByText('nobody is monitoring this chat').first()).toBeVisible()
@@ -73,11 +76,48 @@ test('Persian on a phone: right-to-left and no sideways scrolling', async ({ pag
   await page.getByRole('button', { name: 'Settings' }).click()
   await page.getByLabel('Language').selectOption('fa')
   await expect(page.locator('html')).toHaveAttribute('dir', 'rtl')
-  for (const name of ['گفت‌وگو', 'حافظه', 'تنظیمات']) {
+  for (const name of ['گفت‌وگو', 'هدف‌ها', 'حافظه', 'تنظیمات']) {
     await page.getByRole('button', { name, exact: true }).click()
     const overflow = await page.evaluate(
       () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
     )
     expect(overflow, name).toBe(0)
   }
+})
+
+test('goals, an exercise, and a check-in that survives a reload', async ({ page }) => {
+  await signUp(page)
+  await page.getByRole('button', { name: 'Goals' }).click()
+  await page.getByLabel('Goal', { exact: true }).fill('Sleep earlier')
+  await page.getByRole('button', { name: 'Add goal' }).click()
+  await page.getByRole('button', { name: 'Mark as done' }).click()
+  await expect(page.getByText('Done', { exact: true })).toBeVisible()
+  await page.getByRole('button', { name: 'Sort a worry' }).click()
+  await page.getByLabel('Tension before').fill('8')
+  await page.getByLabel('What worries you?').fill('The exam')
+  await page.getByLabel('Tension after').fill('5')
+  await page.getByRole('button', { name: 'Save' }).click()
+  await expect(page.getByText('8 → 5')).toBeVisible()
+
+  await page.getByRole('button', { name: 'Settings' }).click()
+  await page.getByLabel('Send me check-ins').check()
+  await page.getByLabel('Not before (hour)').fill('0')
+  await page.getByLabel('Not after (hour)').fill('24')
+  await page.getByRole('button', { name: 'Save' }).click()
+  await expect(page.getByText('Saved.')).toBeVisible()
+  for (const _ of [1, 2]) {
+    await page.reload()
+    await expect(page.getByText('Checking in, as you asked').first()).toBeVisible()
+  }
+})
+
+test('sign-up explains privacy and sets help lines for the country', async ({ browser }) => {
+  const context = await browser.newContext({ timezoneId: 'Asia/Tehran', locale: 'en-US' })
+  const page = await context.newPage()
+  await page.goto('/')
+  await page.getByRole('button', { name: 'Create account' }).click()
+  await expect(page.getByLabel('Country, for help lines')).toHaveValue('IR')
+  await page.getByRole('button', { name: 'Privacy' }).click()
+  await expect(page.getByText('has not been reviewed by a lawyer')).toBeVisible()
+  await context.close()
 })

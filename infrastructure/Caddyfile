@@ -1,0 +1,6 @@
+# HTTPS certificates are obtained and renewed automatically, for free.
+# No access log: addresses and times of visits are private.
+{$DOMAIN} {
+	encode
+	reverse_proxy app:8000
+}

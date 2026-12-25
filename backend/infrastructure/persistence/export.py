@@ -1,3 +1,4 @@
+import json
 from collections.abc import Sequence
 from typing import Any
 from uuid import UUID
@@ -14,6 +15,8 @@ from backend.infrastructure.persistence.models import (
     Companion,
     Consent,
     Conversation,
+    Exercise,
+    Goal,
     Message,
     Profile,
 )
@@ -52,6 +55,11 @@ async def export_account(session: AsyncSession, account_id: UUID) -> dict[str, A
             {**_row(memory), "status": status}
             for memory, status in await list_memories(session, account_id)
         ],
+        "goals": [_row(g) for g in await rows(Goal, Goal.created_at)],
+        "exercises": [
+            {**_row(e), "answers": json.loads(e.answers)}
+            for e in await rows(Exercise, Exercise.created_at)
+        ],
         "conversations": [
             {
                 **_row(conversation),
@@ -67,6 +75,11 @@ def to_markdown(data: dict[str, Any]) -> str:
     """The parts people want to read. The JSON export is the complete one."""
     lines = ["# Wanger Overthinkers", "", "## Memories", ""]
     lines += [f"- {m['content']} ({m['kind']}, {m['status']})" for m in data["memories"]] or ["-"]
+    lines += ["", "## Goals", ""]
+    lines += [f"- {g['title']} ({g['status']}) {g['next_step']}" for g in data["goals"]] or ["-"]
+    for exercise in data["exercises"]:
+        lines += ["", f"## Exercise: {exercise['kind']} · {exercise['created_at'][:16]}", ""]
+        lines += [f"- {question}: {answer}" for question, answer in exercise["answers"].items()]
     for conversation in data["conversations"]:
         lines += ["", f"## {conversation['title'] or '-'}", ""]
         for message in conversation["messages"]:

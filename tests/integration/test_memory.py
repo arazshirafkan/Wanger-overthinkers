@@ -101,7 +101,7 @@ def test_suggestions_are_not_stored_and_never_rebuild_deleted_memories(
 ) -> None:
     conversation = alice.start_conversation()
     alice.say(conversation, "I prefer tea")
-    provider.reply = 'Sure: ["Prefers tea", 3, ""]'
+    provider.reply = "Sure, here you go:\n- Prefers tea\n- Prefers tea\n- \nBye"
     path = f"/conversations/{conversation}/memory-suggestions"
     assert alice.call("POST", path) == {"suggestions": ["Prefers tea"]}
     assert alice.call("GET", "/memories") == []

@@ -17,5 +17,7 @@ The owner requires that everything is free. Free tiers of hosted models often al
 ## Consequences
 Quality depends on the operator's hardware. The spending stop trusts the configured prices, so also set a limit at any paid provider.
 
+**Trial on 2026-12-25** with Ollama and `gemma3:4b` on 4 CPU cores, a handful of Persian messages, not an evaluation: chat, suggestions and usage accounting worked; first words after about 7 seconds. At the default temperature one Persian reply opened rudely and another confirmed the user's assumption as fact, so the adapter now uses 0.3. Suggestions were usable but partly wrong. A model this small is fine for trying things out; choose and evaluate a stronger one for Persian before real users.
+
 ## Revisit when
 There is income, or a budget the owner approves.

@@ -7,6 +7,10 @@ import httpx2
 
 from backend.modules.ai import Capabilities, ChatMessage, ProviderError, TextDelta, Usage
 
+# Low on purpose. At the usual default of 1, a small model answered rudely in Persian and
+# confirmed a user's assumption as fact.
+TEMPERATURE = 0.3
+
 
 class OpenAiCompatibleProvider:
     def __init__(
@@ -29,6 +33,7 @@ class OpenAiCompatibleProvider:
             "model": self.capabilities.model,
             "messages": [{"role": m.role, "content": m.content} for m in messages],
             "max_tokens": max_output_tokens,
+            "temperature": TEMPERATURE,
             "stream": True,
             "stream_options": {"include_usage": True},
         }

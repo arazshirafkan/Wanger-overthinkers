@@ -36,7 +36,7 @@ docker compose -f infrastructure/compose.yaml --profile ai up --detach ollama
 docker compose -f infrastructure/compose.yaml exec ollama ollama pull gemma3:4b
 ```
 
-In `.env`, set `AI_PROVIDER=openai_compatible`, `AI_MODEL=gemma3:4b`, and `AI_BASE_URL=http://ollama:11434/v1` (or `http://localhost:11434/v1` when you run the API outside Docker). Restart the app.
+In `.env`, set `AI_PROVIDER=openai_compatible`, `AI_MODEL=gemma3:4b`, and `AI_BASE_URL=http://ollama:11434/v1` (or `http://localhost:11434/v1` when you run the API outside Docker). Restart the app. This small model makes mistakes, especially in Persian; a larger one gives better replies if your computer can run it.
 
 **Telegram:** create a bot with [@BotFather](https://t.me/BotFather), put its token and username in `.env`, then run `make telegram`, or add `--profile telegram` to the Docker command. No public address is needed.
 

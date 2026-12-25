@@ -14,7 +14,7 @@ Milestone-based; no dates promised. Do not start a later milestone until exit cr
 Backend/web skeleton, formatting/lint/type checks/tests/CI, local setup, migrations, health checks. **Exit:** reproducible setup and passing CI. **Status: done.**
 
 ## M2 — Accounts and conversation
-Auth behind replaceable identity adapter, authorization, web chat, Telegram linking, provider-neutral AI gateway, cost limits. **Exit:** end-to-end conversations with synthetic accounts and bounded spend. **Status: code done**, with the scripted demo provider. Still open: a trial with a real language model and a real Telegram bot.
+Auth behind replaceable identity adapter, authorization, web chat, Telegram linking, provider-neutral AI gateway, cost limits. **Exit:** end-to-end conversations with synthetic accounts and bounded spend. **Status: code done**, with the scripted demo provider. Tried with a real self-hosted model (see ADR 0008). Still open: a trial with a real Telegram bot.
 
 ## M3 — Memory and personalization
 Memory provenance, explicit sensitive-data consent, correction/export/deletion, personalities and techniques. **Exit:** lifecycle and cross-user isolation tests pass. **Status: done.**

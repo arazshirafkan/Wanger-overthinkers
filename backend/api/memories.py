@@ -8,6 +8,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.api.dependencies import AccountDep, LimiterDep, ServicesDep
+from backend.core.types import Locale
 from backend.infrastructure.persistence.conversations import find_conversation
 from backend.infrastructure.persistence.memories import (
     current_consents,
@@ -17,7 +18,7 @@ from backend.infrastructure.persistence.memories import (
     require_consent,
     texts_for_suggestions,
 )
-from backend.infrastructure.persistence.models import Memory, Message
+from backend.infrastructure.persistence.models import Memory, Message, Profile
 from backend.modules.ai import LimitReachedError, ProviderError
 from backend.modules.memory import (
     MAX_MEMORY_LENGTH,
@@ -228,12 +229,16 @@ async def suggest_memories(
     async with services.database.account(account_id) as session:
         if not await find_conversation(session, account_id, conversation_id):
             raise HTTPException(404, "Not found")
+        locale = Locale((await session.get_one(Profile, account_id)).locale)
         texts = await texts_for_suggestions(session, account_id, conversation_id)
     if not texts:
         return Suggestions(suggestions=[])
     try:
         parts = [
-            part async for part in services.gateway.stream(account_id, suggestion_messages(texts))
+            part
+            async for part in services.gateway.stream(
+                account_id, suggestion_messages(texts, locale)
+            )
         ]
     except LimitReachedError:
         raise HTTPException(429, "Usage limit reached") from None

@@ -54,6 +54,7 @@ def test_request_format() -> None:
     assert seen[0].headers["authorization"] == "Bearer k"
     body = json.loads(seen[0].content)
     assert (body["model"], body["max_tokens"], body["stream"]) == ("m", 50, True)
+    assert body["temperature"] < 0.5
     assert body["messages"][1] == {"role": "user", "content": "hello"}
 
 
